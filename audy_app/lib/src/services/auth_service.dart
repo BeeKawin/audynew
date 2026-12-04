@@ -99,6 +99,21 @@ class AuthService {
     }
   }
 
+  /// Adopt a regular Supabase session issued for one web demo account.
+  Future<UserProfile> adoptWebDemoSession(
+    String refreshToken, {
+    required AppMode expectedMode,
+  }) async {
+    final response = await _client.auth.setSession(refreshToken);
+    final user = response.user;
+    final profile = user == null ? null : await fetchProfile(user.id);
+    if (profile == null || profile.mode != expectedMode) {
+      await signOut();
+      throw StateError('Unexpected demo account role');
+    }
+    return profile;
+  }
+
   /// Sign up with email, password, name, age, and role
   /// Profile row is created automatically by database trigger
   Future<User> signUp({

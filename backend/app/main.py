@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import thai_chat, emotion, tts, flashcard
+from app.routers import emotion, flashcard, thai_chat, tts, web_admin
 from app.cors import configure_cors
 
 app = FastAPI(
@@ -15,6 +15,7 @@ app.include_router(thai_chat.router)
 app.include_router(emotion.router)
 app.include_router(tts.router)
 app.include_router(flashcard.router)
+app.include_router(web_admin.router)
 
 
 @app.get("/")

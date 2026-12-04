@@ -921,6 +921,44 @@ class AppStrings {
       'th': 'เพื่อนเรียนรู้ของคุณ',
     },
     'sign_in': {'en': 'Sign In', 'th': 'เข้าสู่ระบบ'},
+    'web_admin_button': {'en': 'Admin', 'th': 'ผู้ดูแล'},
+    'web_admin_title': {'en': 'Admin demo access', 'th': 'เข้าใช้บัญชีทดลอง'},
+    'web_admin_prompt': {
+      'en': 'Enter the admin password to continue.',
+      'th': 'กรอกรหัสผ่านผู้ดูแลเพื่อดำเนินการต่อ',
+    },
+    'web_admin_password': {'en': 'Admin password', 'th': 'รหัสผ่านผู้ดูแล'},
+    'web_admin_enter_password': {
+      'en': 'Enter the admin password.',
+      'th': 'กรุณากรอกรหัสผ่านผู้ดูแล',
+    },
+    'web_admin_unlock': {'en': 'Continue', 'th': 'ดำเนินการต่อ'},
+    'web_admin_wrong_password': {
+      'en': 'That password didn’t match. Try again.',
+      'th': 'รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง',
+    },
+    'web_admin_wait': {
+      'en': 'Wait a minute, then try again.',
+      'th': 'รอสักครู่แล้วลองอีกครั้ง',
+    },
+    'web_admin_unavailable': {
+      'en': 'Demo access is unavailable right now.',
+      'th': 'ตอนนี้ยังเข้าใช้บัญชีทดลองไม่ได้',
+    },
+    'web_admin_choose_account': {
+      'en': 'Choose a demo account.',
+      'th': 'เลือกบัญชีทดลอง',
+    },
+    'web_admin_student': {'en': 'Student', 'th': 'นักเรียน'},
+    'web_admin_caretaker': {'en': 'Caretaker', 'th': 'ผู้ดูแลนักเรียน'},
+    'web_admin_expired': {
+      'en': 'Enter the admin password again to continue.',
+      'th': 'กรอกรหัสผ่านผู้ดูแลอีกครั้งเพื่อดำเนินการต่อ',
+    },
+    'web_admin_sign_in_failed': {
+      'en': 'Couldn’t sign in to the demo account. Try again.',
+      'th': 'เข้าสู่บัญชีทดลองไม่ได้ ลองอีกครั้ง',
+    },
     'sign_up': {'en': 'Sign Up', 'th': 'สมัครสมาชิก'},
     'email': {'en': 'Email', 'th': 'อีเมล'},
     'password': {'en': 'Password', 'th': 'รหัสผ่าน'},

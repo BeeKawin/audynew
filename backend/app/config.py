@@ -21,5 +21,16 @@ class Settings:
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
 
+    WEB_ADMIN_ORIGIN: str = os.getenv("WEB_ADMIN_ORIGIN", "").strip().rstrip("/")
+    WEB_ADMIN_PASSWORD: str = os.getenv("WEB_ADMIN_PASSWORD", "")
+    WEB_ADMIN_SUPABASE_URL: str = os.getenv("WEB_ADMIN_SUPABASE_URL", "").strip().rstrip("/")
+    WEB_ADMIN_SUPABASE_PUBLISHABLE_KEY: str = os.getenv(
+        "WEB_ADMIN_SUPABASE_PUBLISHABLE_KEY", ""
+    )
+    WEB_ADMIN_STUDENT_EMAIL: str = os.getenv("WEB_ADMIN_STUDENT_EMAIL", "")
+    WEB_ADMIN_STUDENT_PASSWORD: str = os.getenv("WEB_ADMIN_STUDENT_PASSWORD", "")
+    WEB_ADMIN_CARETAKER_EMAIL: str = os.getenv("WEB_ADMIN_CARETAKER_EMAIL", "")
+    WEB_ADMIN_CARETAKER_PASSWORD: str = os.getenv("WEB_ADMIN_CARETAKER_PASSWORD", "")
+
 
 settings = Settings()

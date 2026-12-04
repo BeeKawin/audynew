@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/build_config.dart';
 import '../../core/app_routes.dart';
@@ -6,6 +7,7 @@ import '../../core/audy_ui.dart';
 import '../../services/auth_service.dart';
 import '../../services/sound_service.dart';
 import '../../state/audy_controller.dart';
+import 'web_admin_access_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, this.authService});
@@ -50,13 +52,14 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return AudyResponsivePage(
+    final login = AudyResponsivePage(
       scrollable: true,
       builder: (context, adaptive) {
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (kIsWeb) const SizedBox(height: 48),
             // Mascot at top
             Image.asset(
               'assets/mascot/login_mascot.png',
@@ -105,6 +108,36 @@ class _LoginPageState extends State<LoginPage> {
           ],
         );
       },
+    );
+    if (!kIsWeb) return login;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        login,
+        Positioned(
+          top: 0,
+          right: 0,
+          child: SafeArea(
+            minimum: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            WebAdminAccessPage(authService: _authService),
+                      ),
+                    ),
+              icon: const Icon(Icons.lock_outline_rounded),
+              label: Text(_tr('web_admin_button')),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                backgroundColor: AudyColors.backgroundCard,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
