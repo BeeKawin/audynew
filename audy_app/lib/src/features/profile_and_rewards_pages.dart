@@ -165,9 +165,20 @@ class _RewardsPageState extends State<RewardsPage> {
               _RewardsMyRewardsTab(adaptive: adaptive, controller: controller),
             if (selectedTab == 2)
               Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: adaptive.space(32)),
-                  child: Text('TBD', style: AudyTypography.headingLarge),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: AudyPanel(
+                    adaptive: adaptive,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: adaptive.space(24),
+                      vertical: adaptive.space(32),
+                    ),
+                    child: Text(
+                      'TBD',
+                      textAlign: TextAlign.center,
+                      style: AudyTypography.headingLarge,
+                    ),
+                  ),
                 ),
               ),
             // Level up animation overlay
