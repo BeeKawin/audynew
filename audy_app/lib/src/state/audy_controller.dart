@@ -1582,18 +1582,23 @@ class AudyController extends ChangeNotifier {
   }
 
   /// Save user preferences to storage
-  Future<void> saveUserPreferences(UserPreferences preferences) async {
-    if (storage == null) return;
+  Future<bool> saveUserPreferences(UserPreferences preferences) async {
+    final repository = storage;
+    if (repository == null) return false;
 
     try {
-      userPreferences = preferences.copyWith(
+      final updated = preferences.copyWith(
         ownedSkinIds: _encodeOwnedSkinIds(),
         selectedSkinId: selectedSkinId,
       );
-      await storage!.saveUserPreferences(userPreferences);
+      await repository.saveUserPreferences(updated);
+      if (_isDisposed || !identical(storage, repository)) return false;
+      userPreferences = updated;
       notifyListeners();
+      return true;
     } catch (e) {
       debugPrint('Save user preferences error: $e');
+      return false;
     }
   }
 

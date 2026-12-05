@@ -2,6 +2,9 @@ import 'package:audy_app/src/data/models/break_settings.dart';
 import 'package:audy_app/src/data/models/game_configuration.dart';
 import 'package:audy_app/src/core/audy_ui.dart';
 import 'package:audy_app/src/core/app_routes.dart';
+import 'package:audy_app/src/data/database/database.dart' show AppDatabase;
+import 'package:audy_app/src/data/datasources/local_data_source.dart';
+import 'package:audy_app/src/data/repositories/storage_repository.dart';
 import 'package:audy_app/src/features/caretaker/caretaker_routes.dart';
 import 'package:audy_app/src/features/caretaker/customization/game_preview.dart';
 import 'package:audy_app/src/data/repositories/break_settings_repository.dart';
@@ -22,9 +25,11 @@ import 'package:audy_app/src/features/road_safety/road_safety_screen.dart';
 import 'package:audy_app/src/features/social_chat/social_chat_page.dart';
 import 'package:audy_app/src/services/auth_service.dart';
 import 'package:audy_app/src/state/audy_controller.dart';
+import 'package:audy_app/src/state/app_settings.dart';
 import 'package:audy_app/src/widgets/game_guide_box.dart';
 import 'package:audy_app/src/widgets/add_reward_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -38,7 +43,8 @@ class _BreakRepository extends BreakSettingsRepository {
 }
 
 class _StudentController extends AudyController {
-  _StudentController() : super(breakSettingsRepository: _BreakRepository());
+  _StudentController({super.storage})
+    : super(breakSettingsRepository: _BreakRepository());
   @override
   Future<void> refreshCloudChildData() async {}
 }
@@ -73,12 +79,17 @@ void main() {
   setUpAll(initializeAudyTestEnvironment);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<AudyController> mount(WidgetTester tester, Widget screen) async {
-    tester.view.physicalSize = const Size(1000, 2000);
+  Future<AudyController> mount(
+    WidgetTester tester,
+    Widget screen, {
+    Size size = const Size(1000, 2000),
+    StorageRepository? storage,
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = _StudentController()
+    final controller = _StudentController(storage: storage)
       ..setUser(
         UserProfile(
           id: 'student',
@@ -161,22 +172,73 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Student Profile exposes Profile and Settings without adult dashboards',
-    (tester) async {
-      await mount(tester, const ProfilePage());
-      expect(find.text('Parent Dashboard'), findsNothing);
-      expect(find.text('Institution Panel'), findsNothing);
-      final settings = find.text('Settings');
-      await tester.ensureVisible(settings);
-      await tester.pump();
-      await tester.tap(settings);
-      await tester.pumpAndSettle();
-      expect(find.text('App Settings'), findsOneWidget);
-      expect(find.text('Your Preferences'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  for (final (size, language) in [
+    (const Size(390, 844), 'en'),
+    (const Size(1280, 960), 'th'),
+  ]) {
+    testWidgets(
+      'Profile expands and saves both settings sections at ${size.width}',
+      (tester) async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final storage = StorageRepository(LocalDataSource(database));
+        final controller = await mount(
+          tester,
+          const ProfilePage(),
+          size: size,
+          storage: storage,
+        );
+        controller.setLanguage(language);
+        await tester.pumpAndSettle();
+        expect(find.text('Parent Dashboard'), findsNothing);
+        expect(find.text('Institution Panel'), findsNothing);
+
+        Future<void> tap(String label) async {
+          final target = find.text(label);
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        final appSettings = controller.tr('app_settings');
+        final preferences = controller.tr('your_preferences');
+        final plainBackground = language == 'th'
+            ? 'พื้นหลังเรียบ'
+            : 'Plain background';
+        final pace = controller.tr('slower');
+        await tap(controller.tr('settings'));
+        expect(find.text(appSettings), findsOneWidget);
+        expect(find.text(preferences), findsOneWidget);
+        expect(find.text(plainBackground), findsNothing);
+        expect(find.text(pace), findsNothing);
+
+        await tap(appSettings);
+        await tap(plainBackground);
+        expect((await AppSettings.load()).plainBackground, isTrue);
+        expect(
+          find.text(controller.tr('device_settings_saved')),
+          findsOneWidget,
+        );
+
+        await tap(preferences);
+        expect(find.text(plainBackground), findsOneWidget);
+        await tap(pace);
+        await tap(preferences);
+        expect(find.text(pace), findsNothing);
+        expect(await storage.getUserPreferences(), isNull);
+        await tap(preferences);
+        await tap(controller.tr('save_changes'));
+        expect((await storage.getUserPreferences())?.learningPace, 0);
+        expect(
+          find.text(controller.tr('learning_preferences_saved')),
+          findsOneWidget,
+        );
+        expect(find.byType(ProfilePage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final page in [const GamesHubPage(), const AssignmentsPage()]) {
     testWidgets('${page.runtimeType} has no retired game options', (

@@ -164,7 +164,12 @@ class _RewardsPageState extends State<RewardsPage> {
             if (selectedTab == 1)
               _RewardsMyRewardsTab(adaptive: adaptive, controller: controller),
             if (selectedTab == 2)
-              _RewardsSkinsTab(adaptive: adaptive, controller: controller),
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: adaptive.space(32)),
+                  child: Text('TBD', style: AudyTypography.headingLarge),
+                ),
+              ),
             // Level up animation overlay
             if (_showLevelUpAnimation)
               Center(
@@ -381,8 +386,7 @@ class _ProfilePageState extends State<ProfilePage> {
             // Tab Content
             if (selectedTab == 0)
               _ProfileTabContent(adaptive: adaptive, controller: controller),
-            if (selectedTab == 1)
-              _SettingsTabContent(adaptive: adaptive, controller: controller),
+            if (selectedTab == 1) _SettingsTabContent(adaptive: adaptive),
           ],
         );
       },
@@ -552,271 +556,82 @@ class _ProfileTabContent extends StatelessWidget {
 }
 
 class _SettingsTabContent extends StatelessWidget {
-  const _SettingsTabContent({required this.adaptive, required this.controller});
+  const _SettingsTabContent({required this.adaptive});
 
   final AudyAdaptive adaptive;
-  final AudyController controller;
 
   @override
   Widget build(BuildContext context) {
+    final controller = AudyScope.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          minVerticalPadding: 16,
-          leading: const Icon(Icons.settings_outlined),
-          title: Text(
-            controller.currentLanguage == 'th'
-                ? 'การตั้งค่าแอป'
-                : 'App Settings',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => const AppSettingsPage()),
+        _SettingsSection(
+          adaptive: adaptive,
+          title: controller.tr('app_settings'),
+          icon: Icons.settings_outlined,
+          child: AppSettingsControls(adaptive: adaptive),
+        ),
+        SizedBox(height: adaptive.space(12)),
+        _SettingsSection(
+          adaptive: adaptive,
+          title: controller.tr('your_preferences'),
+          icon: Icons.tune_outlined,
+          child: PreferencesForm(
+            key: ValueKey(controller.currentUser?.id),
+            adaptive: adaptive,
           ),
         ),
-        const Divider(height: 32),
-        // Preferences Card
-        Text(
-          _tr(context, 'your_preferences'),
-          style: TextStyle(
+      ],
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
+    required this.adaptive,
+    required this.title,
+    required this.icon,
+    required this.child,
+  });
+
+  final AudyAdaptive adaptive;
+  final String title;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = adaptive.space(18);
+    return Material(
+      color: AudyColors.backgroundCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AudySpacing.radiusMedium),
+        side: const BorderSide(color: AudyColors.borderLight),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        maintainState: true,
+        minTileHeight: 56,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: EdgeInsets.symmetric(horizontal: inset),
+        childrenPadding: EdgeInsets.fromLTRB(inset, 4, inset, inset),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(duration: Duration(milliseconds: 180)),
+        leading: Icon(icon, color: AudyColors.textSecondary),
+        title: Text(
+          title,
+          style: AudyTypography.bodyLarge.copyWith(
             fontSize: adaptive.space(20),
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF243A5A),
+            color: AudyColors.textPrimary,
           ),
         ),
-        SizedBox(height: adaptive.space(16)),
-        AudyPanel(
-          adaptive: adaptive,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Communication Level Display
-              _buildPreferenceRow(
-                _tr(context, 'communication'),
-                _getCommunicationLabel(
-                  context,
-                  controller.userPreferences.communicationLevel,
-                ),
-                Icons.chat_bubble_outline,
-                const Color(0xFFE7D8FA),
-              ),
-              const Divider(height: 24),
-              // Sensory Sensitivity Display
-              _buildPreferenceRow(
-                _tr(context, 'sensory_sensitivity'),
-                _getSensitivityLabel(
-                  context,
-                  controller.userPreferences.sensorySensitivity,
-                ),
-                Icons.hearing_outlined,
-                const Color(0xFFF8C7DF),
-              ),
-              const Divider(height: 24),
-              // Learning Pace Display
-              _buildPreferenceRow(
-                _tr(context, 'learning_pace'),
-                _getPaceLabel(context, controller.userPreferences.learningPace),
-                Icons.timer_outlined,
-                const Color(0xFFC9E8C1),
-              ),
-              const Divider(height: 24),
-              // Favorite Interests Display
-              _buildInterestsRow(
-                context,
-                _tr(context, 'favorite_interests'),
-                controller.userPreferences.interestsList,
-                Icons.favorite_outline,
-                const Color(0xFFFFF2A8),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: adaptive.space(24)),
-        // Edit Button
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: () {
-              SoundService.instance.playTap();
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const PreferencesPage(),
-                ),
-              );
-            },
-            icon: Icon(Icons.edit_outlined, size: adaptive.space(24)),
-            label: Text(
-              _tr(context, 'edit_preferences'),
-              style: TextStyle(
-                fontSize: adaptive.space(16),
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFBDD8F2),
-              foregroundColor: const Color(0xFF243A5A),
-              padding: EdgeInsets.symmetric(
-                horizontal: adaptive.space(24),
-                vertical: adaptive.space(16),
-              ),
-              minimumSize: const Size(48, 56),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-              elevation: 4,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _getCommunicationLabel(BuildContext context, int level) {
-    const labels = [
-      'non_verbal',
-      'single_words',
-      'short_phrases',
-      'full_sentences',
-    ];
-    return _tr(context, labels[level.clamp(0, 3)]);
-  }
-
-  String _getSensitivityLabel(BuildContext context, int level) {
-    const labels = ['low', 'medium', 'high'];
-    return _tr(context, labels[level.clamp(0, 2)]);
-  }
-
-  String _getPaceLabel(BuildContext context, int level) {
-    const labels = ['slower', 'standard', 'faster'];
-    return _tr(context, labels[level.clamp(0, 2)]);
-  }
-
-  Widget _buildPreferenceRow(
-    String label,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
-    return Row(
-      children: [
-        Container(
-          width: adaptive.space(44),
-          height: adaptive.space(44),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.3),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            icon,
-            size: adaptive.space(22),
-            color: const Color(0xFF243A5A),
-          ),
-        ),
-        SizedBox(width: adaptive.space(12)),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: adaptive.space(14),
-                  color: const Color(0xFF60758F),
-                ),
-              ),
-              SizedBox(height: adaptive.space(2)),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: adaptive.space(16),
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF243A5A),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildInterestsRow(
-    BuildContext context,
-    String label,
-    List<String> interests,
-    IconData icon,
-    Color color,
-  ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: adaptive.space(44),
-          height: adaptive.space(44),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.3),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            icon,
-            size: adaptive.space(22),
-            color: const Color(0xFF243A5A),
-          ),
-        ),
-        SizedBox(width: adaptive.space(12)),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: adaptive.space(14),
-                  color: const Color(0xFF60758F),
-                ),
-              ),
-              SizedBox(height: adaptive.space(4)),
-              if (interests.isEmpty)
-                Text(
-                  _tr(context, 'none_selected'),
-                  style: TextStyle(
-                    fontSize: adaptive.space(14),
-                    color: const Color(0xFF60758F).withValues(alpha: 0.6),
-                  ),
-                )
-              else
-                Wrap(
-                  spacing: adaptive.space(6),
-                  runSpacing: adaptive.space(6),
-                  children: interests.map((interest) {
-                    return Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: adaptive.space(10),
-                        vertical: adaptive.space(4),
-                      ),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        _tr(context, interest),
-                        style: TextStyle(
-                          fontSize: adaptive.space(12),
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF243A5A),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-            ],
-          ),
-        ),
-      ],
+        children: [child],
+      ),
     );
   }
 }
@@ -1319,423 +1134,6 @@ class _RewardsMyRewardsTab extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _RewardsSkinsTab extends StatelessWidget {
-  const _RewardsSkinsTab({required this.adaptive, required this.controller});
-
-  final AudyAdaptive adaptive;
-  final AudyController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AudyPanel(
-          adaptive: adaptive,
-          child: Row(
-            children: [
-              Container(
-                width: adaptive.space(56),
-                height: adaptive.space(56),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFF2A8),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.stars_rounded,
-                  size: adaptive.space(30),
-                  color: const Color(0xFFF5C532),
-                ),
-              ),
-              SizedBox(width: adaptive.space(14)),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _tr(context, 'available_points'),
-                      style: TextStyle(
-                        fontSize: adaptive.space(14),
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF60758F),
-                      ),
-                    ),
-                    SizedBox(height: adaptive.space(4)),
-                    Text(
-                      '${controller.availableLearningPoints}',
-                      style: TextStyle(
-                        fontSize: adaptive.space(28),
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF243A5A),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: adaptive.space(12),
-                  vertical: adaptive.space(8),
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE7D8FA),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _tr(
-                    context,
-                    'skin_price',
-                    params: {'points': '${AudyController.skinPrice}'},
-                  ),
-                  style: TextStyle(
-                    fontSize: adaptive.space(13),
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF243A5A),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: adaptive.space(18)),
-        Text(
-          _tr(context, 'skins'),
-          style: TextStyle(
-            fontSize: adaptive.space(22),
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFF243A5A),
-          ),
-        ),
-        SizedBox(height: adaptive.space(12)),
-        AudyAdaptiveGrid(
-          adaptive: adaptive,
-          phoneColumns: 1,
-          tabletColumns: 2,
-          desktopColumns: 3,
-          items: AudyController.skinVariants.map((variant) {
-            return _SkinVariantCard(
-              variant: variant,
-              adaptive: adaptive,
-              isOwned: controller.isSkinOwned(variant.id),
-              isSelected: controller.selectedSkinId == variant.id,
-              canBuy: controller.availableLearningPoints >= variant.price,
-              onSelect: () async {
-                SoundService.instance.playTap();
-                await controller.selectSkin(variant.id);
-              },
-              onBuy: () async {
-                SoundService.instance.playTap();
-                final didBuy = await controller.buySkin(variant.id);
-                if (!didBuy && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(_tr(context, 'need_points'))),
-                  );
-                }
-              },
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-}
-
-class _SkinVariantCard extends StatelessWidget {
-  const _SkinVariantCard({
-    required this.variant,
-    required this.adaptive,
-    required this.isOwned,
-    required this.isSelected,
-    required this.canBuy,
-    required this.onSelect,
-    required this.onBuy,
-  });
-
-  final SkinVariant variant;
-  final AudyAdaptive adaptive;
-  final bool isOwned;
-  final bool isSelected;
-  final bool canBuy;
-  final Future<void> Function() onSelect;
-  final Future<void> Function() onBuy;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = _skinColor(variant.id);
-    final actionLabel = isSelected
-        ? _tr(context, 'selected')
-        : isOwned
-        ? _tr(context, 'select')
-        : canBuy
-        ? _tr(context, 'buy_skin')
-        : _tr(context, 'need_points');
-    final actionIcon = isSelected
-        ? Icons.check_circle_rounded
-        : isOwned
-        ? Icons.touch_app_rounded
-        : canBuy
-        ? Icons.shopping_bag_outlined
-        : Icons.lock_outline_rounded;
-
-    return Container(
-      padding: EdgeInsets.all(adaptive.space(18)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(adaptive.space(22)),
-        border: Border.all(
-          color: isSelected ? accent : const Color(0xFFE2E5EA),
-          width: isSelected ? 3 : 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: isSelected ? 0.22 : 0.10),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SkinPreview(
-            adaptive: adaptive,
-            variantId: variant.id,
-            accent: accent,
-          ),
-          SizedBox(height: adaptive.space(14)),
-          Row(
-            children: [
-              Container(
-                width: adaptive.space(38),
-                height: adaptive.space(38),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.18),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  '${variant.id}',
-                  style: TextStyle(
-                    fontSize: adaptive.space(15),
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFF243A5A),
-                  ),
-                ),
-              ),
-              SizedBox(width: adaptive.space(10)),
-              Expanded(
-                child: Text(
-                  variant.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: adaptive.space(16),
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF243A5A),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: adaptive.space(12)),
-          Text(
-            variant.price == 0
-                ? _tr(context, 'free_skin')
-                : _tr(
-                    context,
-                    'skin_cost',
-                    params: {'points': '${variant.price}'},
-                  ),
-            style: TextStyle(
-              fontSize: adaptive.space(14),
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF60758F),
-            ),
-          ),
-          SizedBox(height: adaptive.space(14)),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: isSelected
-                  ? null
-                  : isOwned
-                  ? onSelect
-                  : canBuy
-                  ? onBuy
-                  : null,
-              icon: Icon(actionIcon, size: adaptive.space(20)),
-              label: Text(
-                actionLabel,
-                style: TextStyle(
-                  fontSize: adaptive.space(14),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isOwned ? const Color(0xFFC9E8C1) : accent,
-                foregroundColor: const Color(0xFF243A5A),
-                disabledBackgroundColor: isSelected
-                    ? const Color(0xFFC9E8C1)
-                    : const Color(0xFFE2E5EA),
-                disabledForegroundColor: isSelected
-                    ? const Color(0xFF243A5A)
-                    : const Color(0xFF60758F),
-                minimumSize: const Size(48, 52),
-                padding: EdgeInsets.symmetric(
-                  horizontal: adaptive.space(12),
-                  vertical: adaptive.space(12),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _skinColor(int id) {
-    const colors = [
-      Color(0xFFBDD8F2),
-      Color(0xFFFFB3B3),
-      Color(0xFFC9E8C1),
-      Color(0xFF9FC5F8),
-      Color(0xFFFFF2A8),
-      Color(0xFFA8F0F2),
-      Color(0xFFF8C7DF),
-      Color(0xFFF5F7FA),
-      Color(0xFFFFCBA8),
-      Color(0xFFB6E3D4),
-      Color(0xFFB7C8F6),
-      Color(0xFFF8E39B),
-      Color(0xFFAEEAE4),
-      Color(0xFFE6C4F5),
-      Color(0xFFE5EAF0),
-      Color(0xFFD4E4FF),
-      Color(0xFFD6F0C2),
-      Color(0xFFE9EEF5),
-      Color(0xFFE7D8FA),
-      Color(0xFFCFD7E2),
-    ];
-    return colors[id % colors.length];
-  }
-}
-
-class _SkinPreview extends StatelessWidget {
-  const _SkinPreview({
-    required this.adaptive,
-    required this.variantId,
-    required this.accent,
-  });
-
-  final AudyAdaptive adaptive;
-  final int variantId;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: adaptive.space(98),
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(adaptive.space(18)),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: adaptive.space(62),
-            height: adaptive.space(62),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: accent, width: 3),
-            ),
-            child: Icon(
-              Icons.smart_toy_outlined,
-              size: adaptive.space(34),
-              color: const Color(0xFF243A5A),
-            ),
-          ),
-          Positioned(
-            left: adaptive.space(18),
-            child: _PreviewDot(color: accent, size: adaptive.space(18)),
-          ),
-          Positioned(
-            right: adaptive.space(18),
-            child: _PreviewDot(
-              color: _secondaryColor(variantId),
-              size: adaptive.space(18),
-            ),
-          ),
-          Positioned(
-            bottom: adaptive.space(14),
-            child: _PreviewDot(
-              color: _tummyColor(variantId),
-              size: adaptive.space(24),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _secondaryColor(int id) {
-    const colors = [
-      Color(0xFFFFFFFF),
-      Color(0xFFA8F0F2),
-      Color(0xFFF8C7DF),
-      Color(0xFFFFF2A8),
-      Color(0xFF9FC5F8),
-      Color(0xFFFFB3B3),
-      Color(0xFFC9E8C1),
-      Color(0xFFE2E5EA),
-      Color(0xFFC9E8C1),
-      Color(0xFF9FC5F8),
-    ];
-    return colors[id % colors.length];
-  }
-
-  Color _tummyColor(int id) {
-    const colors = [
-      Color(0xFFFFFFFF),
-      Color(0xFFA8F0F2),
-      Color(0xFFF8C7DF),
-      Color(0xFFFFF2A8),
-      Color(0xFF9FC5F8),
-      Color(0xFFFFB3B3),
-      Color(0xFFC9E8C1),
-      Color(0xFFE2E5EA),
-      Color(0xFFFFF2A8),
-      Color(0xFF9FC5F8),
-    ];
-    return colors[id % colors.length];
-  }
-}
-
-class _PreviewDot extends StatelessWidget {
-  const _PreviewDot({required this.color, required this.size});
-
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFF243A5A), width: 1.5),
       ),
     );
   }

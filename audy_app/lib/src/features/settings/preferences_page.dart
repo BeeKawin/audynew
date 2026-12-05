@@ -7,28 +7,92 @@ import '../../data/models/progress_model.dart';
 import '../../services/sound_service.dart';
 import '../../state/audy_controller.dart';
 
-/// Preferences page for collecting autism-related personalization settings
-/// Designed with autism-friendly UX: big icons, minimal text, hard contrast
-class PreferencesPage extends StatefulWidget {
-  const PreferencesPage({
-    super.key,
-    this.isOnboarding = false,
-  });
+/// Standalone preferences for the signup flow.
+class PreferencesPage extends StatelessWidget {
+  const PreferencesPage({super.key, this.isOnboarding = false});
 
-  /// If true, this is shown as onboarding after signup
-  /// If false, shown as settings from profile tab
   final bool isOnboarding;
 
   @override
-  State<PreferencesPage> createState() => _PreferencesPageState();
+  Widget build(BuildContext context) {
+    final tr = AudyScope.of(context).tr;
+    return AudyResponsivePage(
+      builder: (context, adaptive) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!isOnboarding)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AudyBackButton(
+                label: tr('back'),
+                onPressed: () {
+                  SoundService.instance.playTap();
+                  Navigator.pop(context);
+                },
+              ),
+            ),
+          SizedBox(height: adaptive.space(16)),
+          const Center(child: AudyMascot(size: 120)),
+          SizedBox(height: adaptive.space(20)),
+          Text(
+            tr(isOnboarding ? 'lets_personalize' : 'your_preferences'),
+            style: AudyTypography.displayMedium.copyWith(
+              color: AudyColors.skyBlue,
+              fontSize: adaptive.space(36),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          SizedBox(height: adaptive.space(8)),
+          Text(
+            tr(isOnboarding ? 'personalize_help' : 'customize_experience'),
+            style: TextStyle(
+              fontSize: adaptive.space(16),
+              color: AudyColors.textLight,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          SizedBox(height: adaptive.space(32)),
+          PreferencesForm(
+            adaptive: adaptive,
+            isOnboarding: isOnboarding,
+            onSubmitted: () {
+              if (isOnboarding) {
+                Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+              } else {
+                Navigator.pop(context);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _PreferencesPageState extends State<PreferencesPage> {
+class PreferencesForm extends StatefulWidget {
+  const PreferencesForm({
+    super.key,
+    required this.adaptive,
+    this.isOnboarding = false,
+    this.onSubmitted,
+  });
+
+  final AudyAdaptive adaptive;
+  final bool isOnboarding;
+  final VoidCallback? onSubmitted;
+
+  @override
+  State<PreferencesForm> createState() => _PreferencesFormState();
+}
+
+class _PreferencesFormState extends State<PreferencesForm> {
   int _communicationLevel = 3; // 0-3
   int _sensorySensitivity = 1; // 0-2
   int _learningPace = 1; // 0-2
   final Set<String> _selectedInterests = {};
   bool _isSaving = false;
+  bool _initialized = false;
+  bool? _saveSucceeded;
 
   String _tr(String key, {Map<String, String>? params}) {
     return AudyScope.of(context).tr(key, params: params);
@@ -143,179 +207,143 @@ class _PreferencesPageState extends State<PreferencesPage> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    // Load current preferences if editing
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final controller = AudyScope.of(context);
-      setState(() {
-        _communicationLevel = controller.userPreferences.communicationLevel;
-        _sensorySensitivity = controller.userPreferences.sensorySensitivity;
-        _learningPace = controller.userPreferences.learningPace;
-        _selectedInterests.addAll(controller.userPreferences.interestsList);
-      });
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final current = AudyScope.of(context).userPreferences;
+    _communicationLevel = current.communicationLevel;
+    _sensorySensitivity = current.sensorySensitivity;
+    _learningPace = current.learningPace;
+    _selectedInterests.addAll(current.interestsList);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AudyResponsivePage(
-      scrollable: true,
-      builder: (context, adaptive) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Center(
-              child: Column(
-                children: [
-                  if (!widget.isOnboarding)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: AudyBackButton(
-                        label: _tr('back'),
-                        onPressed: () {
-                          SoundService.instance.playTap();
-                          Navigator.pop(context);
-                        },
-                      ),
+    final adaptive = widget.adaptive;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Communication Level
+        _buildSectionTitle(
+          adaptive,
+          _tr('communication_question'),
+          Icons.chat_bubble_outline,
+        ),
+        SizedBox(height: adaptive.space(16)),
+        _buildCommunicationSelector(adaptive),
+        SizedBox(height: adaptive.space(28)),
+
+        // Sensory Sensitivity
+        _buildSectionTitle(
+          adaptive,
+          _tr('sound_sensitivity'),
+          Icons.hearing_outlined,
+        ),
+        SizedBox(height: adaptive.space(16)),
+        _buildSensitivitySelector(adaptive),
+        SizedBox(height: adaptive.space(28)),
+
+        // Learning Pace
+        _buildSectionTitle(
+          adaptive,
+          _tr('learning_pace'),
+          Icons.timer_outlined,
+        ),
+        SizedBox(height: adaptive.space(16)),
+        _buildPaceSelector(adaptive),
+        SizedBox(height: adaptive.space(28)),
+
+        // Favorite Interests
+        _buildSectionTitle(
+          adaptive,
+          _tr('favorite_things'),
+          Icons.favorite_outline,
+        ),
+        SizedBox(height: adaptive.space(16)),
+        _buildInterestsSelector(adaptive),
+        SizedBox(height: adaptive.space(36)),
+
+        // Submit Button
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _isSaving ? null : _handleSubmit,
+            icon: _isSaving
+                ? SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AudyColors.textOnColor,
                     ),
-                  SizedBox(height: adaptive.space(16)),
-                  const AudyMascot(size: 120),
-                  SizedBox(height: adaptive.space(20)),
-                  Text(
+                  )
+                : Icon(
                     widget.isOnboarding
-                        ? _tr('lets_personalize')
-                        : _tr('your_preferences'),
-                    style: AudyTypography.displayMedium.copyWith(
-                      color: AudyColors.skyBlue,
-                      fontSize: adaptive.space(36),
-                    ),
-                    textAlign: TextAlign.center,
+                        ? Icons.rocket_launch_outlined
+                        : Icons.save_outlined,
+                    size: 28,
                   ),
-                  SizedBox(height: adaptive.space(8)),
-                  Text(
-                    widget.isOnboarding
-                        ? _tr('personalize_help')
-                        : _tr('customize_experience'),
-                    style: TextStyle(
-                      fontSize: adaptive.space(16),
-                      color: AudyColors.textLight,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+            label: Text(
+              _isSaving
+                  ? _tr('saving')
+                  : (widget.isOnboarding
+                        ? _tr('start_learning')
+                        : _tr('save_changes')),
+              style: TextStyle(
+                fontSize: adaptive.space(18),
+                fontWeight: FontWeight.w800,
               ),
             ),
-            SizedBox(height: adaptive.space(32)),
-
-            // Communication Level
-            _buildSectionTitle(
-              adaptive,
-              _tr('communication_question'),
-              Icons.chat_bubble_outline,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AudyColors.mintGreen,
+              foregroundColor: AudyColors.textOnColor,
+              padding: EdgeInsets.symmetric(
+                horizontal: adaptive.space(32),
+                vertical: adaptive.space(18),
+              ),
+              minimumSize: const Size(48, 64),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+              elevation: 4,
+              shadowColor: AudyColors.mintGreen.withValues(alpha: 0.4),
             ),
-            SizedBox(height: adaptive.space(16)),
-            _buildCommunicationSelector(adaptive),
-            SizedBox(height: adaptive.space(28)),
-
-            // Sensory Sensitivity
-            _buildSectionTitle(
-              adaptive,
-              _tr('sound_sensitivity'),
-              Icons.hearing_outlined,
-            ),
-            SizedBox(height: adaptive.space(16)),
-            _buildSensitivitySelector(adaptive),
-            SizedBox(height: adaptive.space(28)),
-
-            // Learning Pace
-            _buildSectionTitle(
-              adaptive,
-              _tr('learning_pace'),
-              Icons.timer_outlined,
-            ),
-            SizedBox(height: adaptive.space(16)),
-            _buildPaceSelector(adaptive),
-            SizedBox(height: adaptive.space(28)),
-
-            // Favorite Interests
-            _buildSectionTitle(
-              adaptive,
-              _tr('favorite_things'),
-              Icons.favorite_outline,
-            ),
-            SizedBox(height: adaptive.space(16)),
-            _buildInterestsSelector(adaptive),
-            SizedBox(height: adaptive.space(36)),
-
-            // Submit Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _isSaving ? null : _handleSubmit,
-                icon: _isSaving
-                    ? SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AudyColors.textOnColor,
-                        ),
-                      )
-                    : Icon(
-                        widget.isOnboarding
-                            ? Icons.rocket_launch_outlined
-                            : Icons.save_outlined,
-                        size: 28,
-                      ),
-                label: Text(
-                  _isSaving
-                      ? _tr('saving')
-                      : (widget.isOnboarding
-                          ? _tr('start_learning')
-                          : _tr('save_changes')),
-                  style: TextStyle(
-                    fontSize: adaptive.space(18),
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AudyColors.mintGreen,
-                  foregroundColor: AudyColors.textOnColor,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: adaptive.space(32),
-                    vertical: adaptive.space(18),
-                  ),
-                  minimumSize: const Size(48, 64),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  elevation: 4,
-                  shadowColor: AudyColors.mintGreen.withValues(alpha: 0.4),
-                ),
+          ),
+        ),
+        if (_saveSucceeded case final bool saved) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _tr(
+                saved ? 'learning_preferences_saved' : 'settings_save_failed',
+              ),
+              style: AudyTypography.bodySmall.copyWith(
+                color: saved
+                    ? AudyColors.textPrimary
+                    : Theme.of(context).colorScheme.error,
               ),
             ),
-            SizedBox(height: adaptive.space(24)),
-          ],
-        );
-      },
+          ),
+        ],
+      ],
     );
   }
 
-  Widget _buildSectionTitle(AudyAdaptive adaptive, String title, IconData icon) {
+  Widget _buildSectionTitle(
+    AudyAdaptive adaptive,
+    String title,
+    IconData icon,
+  ) {
     return Row(
       children: [
-        Icon(
-          icon,
-          size: adaptive.space(28),
-          color: AudyColors.textPrimary,
-        ),
+        Icon(icon, size: adaptive.space(28), color: AudyColors.textPrimary),
         SizedBox(width: adaptive.space(12)),
         Expanded(
           child: Text(
             title,
-            style: TextStyle(
+            style: AudyTypography.bodyLarge.copyWith(
               fontSize: adaptive.space(20),
               fontWeight: FontWeight.w800,
               color: AudyColors.textPrimary,
@@ -327,19 +355,18 @@ class _PreferencesPageState extends State<PreferencesPage> {
   }
 
   Widget _buildCommunicationSelector(AudyAdaptive adaptive) {
-    return Wrap(
-      spacing: adaptive.space(12),
-      runSpacing: adaptive.space(12),
-      children: _communicationOptions.map((option) {
+    return AudyAdaptiveGrid(
+      adaptive: adaptive,
+      phoneColumns: 2,
+      tabletColumns: 4,
+      desktopColumns: 4,
+      items: _communicationOptions.map((option) {
         final isSelected = _communicationLevel == option.value;
         return _CommunicationCard(
           option: option,
           isSelected: isSelected,
           adaptive: adaptive,
-          onTap: () {
-            SoundService.instance.playTap();
-            setState(() => _communicationLevel = option.value);
-          },
+          onTap: () => _edit(() => _communicationLevel = option.value),
         );
       }).toList(),
     );
@@ -356,10 +383,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
               option: option,
               isSelected: isSelected,
               adaptive: adaptive,
-              onTap: () {
-                SoundService.instance.playTap();
-                setState(() => _sensorySensitivity = option.value);
-              },
+              onTap: () => _edit(() => _sensorySensitivity = option.value),
             ),
           ),
         );
@@ -378,10 +402,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
               option: option,
               isSelected: isSelected,
               adaptive: adaptive,
-              onTap: () {
-                SoundService.instance.playTap();
-                setState(() => _learningPace = option.value);
-              },
+              onTap: () => _edit(() => _learningPace = option.value),
             ),
           ),
         );
@@ -390,62 +411,60 @@ class _PreferencesPageState extends State<PreferencesPage> {
   }
 
   Widget _buildInterestsSelector(AudyAdaptive adaptive) {
-    return Wrap(
-      spacing: adaptive.space(12),
-      runSpacing: adaptive.space(12),
-      children: _interestOptions.map((option) {
+    return AudyAdaptiveGrid(
+      adaptive: adaptive,
+      phoneColumns: 3,
+      tabletColumns: 6,
+      desktopColumns: 6,
+      items: _interestOptions.map((option) {
         final isSelected = _selectedInterests.contains(option.value);
         return _InterestCard(
           option: option,
           isSelected: isSelected,
           adaptive: adaptive,
-          onTap: () {
-            SoundService.instance.playTap();
-            setState(() {
-              if (isSelected) {
-                _selectedInterests.remove(option.value);
-              } else {
-                _selectedInterests.add(option.value);
-              }
-            });
-          },
+          onTap: () => _edit(() {
+            if (isSelected) {
+              _selectedInterests.remove(option.value);
+            } else {
+              _selectedInterests.add(option.value);
+            }
+          }),
         );
       }).toList(),
     );
   }
 
-  Future<void> _handleSubmit() async {
-    setState(() => _isSaving = true);
+  void _edit(VoidCallback update) {
+    if (_isSaving) return;
+    SoundService.instance.playTap();
+    setState(() {
+      update();
+      _saveSucceeded = null;
+    });
+  }
 
-    try {
-      final controller = AudyScope.of(context);
-      final preferences = UserPreferences(
+  Future<void> _handleSubmit() async {
+    if (_isSaving) return;
+    final controller = AudyScope.of(context);
+    setState(() {
+      _isSaving = true;
+      _saveSucceeded = null;
+    });
+
+    final saved = await controller.saveUserPreferences(
+      UserPreferences(
         communicationLevel: _communicationLevel,
         sensorySensitivity: _sensorySensitivity,
         learningPace: _learningPace,
         favoriteInterests: _selectedInterests.join(','),
-      );
-
-      await controller.saveUserPreferences(preferences);
-
-      if (widget.isOnboarding) {
-        // Navigate to dashboard after onboarding
-        if (mounted) {
-          Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-        }
-      } else {
-        // Go back to profile after saving
-        if (mounted) {
-          Navigator.pop(context);
-        }
-      }
-    } catch (e) {
-      debugPrint('Error saving preferences: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _isSaving = false;
+      _saveSucceeded = saved;
+    });
+    widget.onSubmitted?.call();
   }
 }
 
@@ -495,9 +514,6 @@ class _CommunicationCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: adaptive.isPhone
-            ? (adaptive.width - adaptive.space(64)) / 2
-            : adaptive.space(140),
         padding: EdgeInsets.all(adaptive.space(16)),
         decoration: BoxDecoration(
           color: isSelected ? option.color : AudyColors.backgroundCard,
@@ -633,9 +649,6 @@ class _InterestCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: adaptive.isPhone
-            ? (adaptive.width - adaptive.space(80)) / 3
-            : adaptive.space(100),
         padding: EdgeInsets.all(adaptive.space(12)),
         decoration: BoxDecoration(
           color: isSelected ? option.color : AudyColors.backgroundCard,

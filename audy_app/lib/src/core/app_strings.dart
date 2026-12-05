@@ -983,6 +983,23 @@ class AppStrings {
       'th': 'มาตั้งค่าให้เหมาะกับคุณ!',
     },
     'your_preferences': {'en': 'Your Preferences', 'th': 'การตั้งค่าของคุณ'},
+    'app_settings': {'en': 'App Settings', 'th': 'การตั้งค่าแอป'},
+    'device_settings_scope': {
+      'en': 'Applies to this device in both modes.',
+      'th': 'ใช้กับทั้งสองโหมดในอุปกรณ์นี้',
+    },
+    'device_settings_saved': {
+      'en': 'Settings saved on this device.',
+      'th': 'บันทึกการตั้งค่าในอุปกรณ์นี้แล้ว',
+    },
+    'settings_save_failed': {
+      'en': 'Could not save settings. Please try again.',
+      'th': 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง',
+    },
+    'learning_preferences_saved': {
+      'en': 'Preferences saved.',
+      'th': 'บันทึกการตั้งค่าการเรียนรู้แล้ว',
+    },
     'personalize_help': {
       'en': 'Help us make AUDY perfect for you!',
       'th': 'ช่วยให้ AUDY เหมาะกับคุณมากขึ้น!',
