@@ -134,7 +134,7 @@ void main() {
   );
 
   testWidgets(
-    'Emotion uses two configured choices and waits before opening the camera',
+    'Emotion upgrades old two-choice profiles to four choices and waits before opening the camera',
     (tester) async {
       final options = StudentEmotionOptions(
         config(CaretakerGame.emotion, {
@@ -149,7 +149,8 @@ void main() {
       final app = await mount(tester, EmotionClassifyScreen(options: options));
       expect(find.text('Happy'), findsOneWidget);
       expect(find.text('Sad'), findsOneWidget);
-      expect(find.text('Angry'), findsNothing);
+      expect(find.text('Angry'), findsOneWidget);
+      expect(find.text('Scared'), findsOneWidget);
       expect(app.classifyTotalRounds, 5);
       expect(app.mimicTotalRounds, 5);
       final answer = find.text(app.currentClassifyQuestion.correctAnswer);
@@ -165,7 +166,7 @@ void main() {
         expect(app.currentMimicTarget, targets.last);
         app.completeEmotionRound(isMatch: true, confidence: 1);
       }
-      expect(targets.toSet(), {'Happy', 'Sad'});
+      expect(targets.toSet(), {'Happy', 'Sad', 'Angry', 'Scared'});
       expect(app.isClassifyGameComplete, isTrue);
       expect(app.isMimicGameComplete, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());

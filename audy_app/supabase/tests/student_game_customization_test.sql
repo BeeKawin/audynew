@@ -4,7 +4,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
 ('63300000-0000-4000-8000-000000000002', 'cfg-child@invalid.test', '{"name":"Student A","age":8,"role":"child"}'),
 ('63300000-0000-4000-8000-000000000003', 'cfg-other@invalid.test', '{"name":"Student B","age":9,"role":"child"}');
 
-select set_config('audy.test_emotion', '{"target_emotions":["happy","sad"],"choice_count":2,"round_count":5,"image_mode":"consistent","advance_mode":"manual","show_guide":false}', true);
+select set_config('audy.test_emotion', '{"target_emotions":["happy","sad","angry","scared"],"choice_count":4,"round_count":5,"image_mode":"consistent","advance_mode":"manual","show_guide":false}', true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '63300000-0000-4000-8000-000000000001', true);
 select public.caretaker_link_child('cfg-child@invalid.test');

@@ -233,25 +233,6 @@ class ConfigurationForm extends StatelessWidget {
         ]);
       case CaretakerGame.emotion:
         fields.addAll([
-          _checks(
-            context,
-            'target_emotions',
-            'Emotions to practice',
-            'อารมณ์ที่ฝึก',
-            {
-              'happy': ct(context, 'Happy', 'ดีใจ'),
-              'sad': ct(context, 'Sad', 'เศร้า'),
-              'angry': ct(context, 'Angry', 'โกรธ'),
-              'scared': ct(context, 'Scared', 'กลัว'),
-            },
-          ),
-          _select(
-            context,
-            'choice_count',
-            'Choices per question',
-            'ตัวเลือกต่อคำถาม',
-            [2, 4],
-          ),
           _select(context, 'round_count', 'Combined rounds', 'จำนวนรอบ', [
             1,
             3,

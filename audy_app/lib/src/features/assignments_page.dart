@@ -4,6 +4,7 @@ import '../core/app_routes.dart';
 import '../core/audy_theme.dart';
 import '../core/audy_ui.dart';
 import '../data/models/progress_model.dart';
+import '../data/repositories/emotion_session_repository.dart';
 import '../services/auth_service.dart';
 import '../services/sound_service.dart';
 import '../state/audy_controller.dart';
@@ -33,25 +34,26 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
   }
 
   Future<void> _loadSupabaseAssignments() async {
+    if (!mounted) return;
     final controller = AudyScope.of(context);
     final user = controller.currentUser;
     if (user != null && user.role == 'child') {
       final options = _assignmentOptions(context);
       try {
+        await controller.syncEmotionPlays();
+        if (!mounted || controller.currentUser?.id != user.id) return;
         final assignmentsData = await (widget.authService ?? AuthService())
             .fetchAssignments(user.id);
         // Keep retired tasks in history without mapping them to a different game.
         final loaded = assignmentsData
             .where(
-              (data) =>
-                  data['game_type'] != 'sorting' &&
-                  data['game_type'] != 'reaction_time',
+              (data) => options.any(
+                (o) => o.gameType == _assignmentType(data['game_type']),
+              ),
             )
             .map((data) {
-              final gameType = data['game_type'] as String;
               final option = options.firstWhere(
-                (o) => o.gameType == gameType,
-                orElse: () => options.first,
+                (o) => o.gameType == _assignmentType(data['game_type']),
               );
               return _DashboardAssignment(
                 id: data['id'].hashCode,
@@ -64,7 +66,7 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
             })
             .toList();
 
-        if (mounted) {
+        if (mounted && controller.currentUser?.id == user.id) {
           setState(() {
             _assignments = loaded;
           });
@@ -120,7 +122,28 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
 
   void _startAssignment(BuildContext context, _DashboardAssignment assignment) {
     SoundService.instance.playTap();
-    Navigator.pushNamed(context, assignment.option.route);
+    final generation = AudyScope.of(context).studentAccountGeneration;
+    final launch = assignment.option.gameType == 'emotion'
+        ? EmotionAssignmentLaunch(assignment.supabaseId, () {
+            if (!mounted ||
+                AudyScope.of(this.context).studentAccountGeneration !=
+                    generation) {
+              return;
+            }
+            final index = _assignments.indexWhere((a) => a.id == assignment.id);
+            if (index < 0) return;
+            final current = _assignments[index];
+            setState(
+              () => _assignments[index] = current.copyWith(
+                currentProgress: (current.currentProgress + 1).clamp(
+                  0,
+                  current.targetCount,
+                ),
+              ),
+            );
+          })
+        : null;
+    Navigator.pushNamed(context, assignment.option.route, arguments: launch);
   }
 
   void _showAddAssignmentDialog(
@@ -256,24 +279,20 @@ class _AssignmentRecommendation {
   final String reason;
 }
 
+Object? _assignmentType(Object? value) =>
+    value == 'emotion_classify' || value == 'emotion_mimic' ? 'emotion' : value;
+
 List<_AssignmentOption> _assignmentOptions(BuildContext context) {
   final controller = AudyScope.of(context);
 
   return [
     _AssignmentOption(
-      gameType: 'emotion_classify',
-      title: controller.tr('emotion_classify'),
+      gameType: 'emotion',
+      title: controller.tr('emotion_game'),
       icon: Icons.sentiment_satisfied_rounded,
       color: const Color(0xFFF8C7DF),
       route: AppRoutes.emotionClassify,
     ),
-    // _AssignmentOption(
-    //   gameType: 'emotion_mimic',
-    //   title: controller.tr('emotion_mimic'),
-    //   icon: Icons.face_retouching_natural_rounded,
-    //   color: const Color(0xFFE7D8FA),
-    //   route: AppRoutes.emotionMimic,
-    // ),
     _AssignmentOption(
       gameType: 'minipuzzle',
       title: controller.tr('mini_puzzle'),
@@ -888,20 +907,22 @@ class _AssignmentCard extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: adaptive.space(10)),
-              IconButton.filled(
-                onPressed: onCompleteStep,
-                icon: Icon(
-                  isCompleted ? Icons.check_rounded : Icons.task_alt_rounded,
+              if (assignment.option.gameType != 'emotion') ...[
+                SizedBox(width: adaptive.space(10)),
+                IconButton.filled(
+                  onPressed: onCompleteStep,
+                  icon: Icon(
+                    isCompleted ? Icons.check_rounded : Icons.task_alt_rounded,
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: isCompleted
+                        ? const Color(0xFFC9E8C1)
+                        : const Color(0xFFE2E5EA),
+                    foregroundColor: const Color(0xFF243A5A),
+                    minimumSize: Size(adaptive.space(48), adaptive.space(48)),
+                  ),
                 ),
-                style: IconButton.styleFrom(
-                  backgroundColor: isCompleted
-                      ? const Color(0xFFC9E8C1)
-                      : const Color(0xFFE2E5EA),
-                  foregroundColor: const Color(0xFF243A5A),
-                  minimumSize: Size(adaptive.space(48), adaptive.space(48)),
-                ),
-              ),
+              ],
             ],
           ),
         ],

@@ -198,7 +198,8 @@ class _ChildProgressDetailsState extends State<ChildProgressDetails> {
                   subtitle: Text(
                     '${_date(session['session_ended_at'])}\n'
                     '${ct(context, 'Accuracy', 'ความแม่นยำ')}: ${session['accuracy_percent']}% · '
-                    '${session['duration_seconds']} ${ct(context, 'seconds', 'วินาที')}',
+                    '${session['duration_seconds']} ${ct(context, 'seconds', 'วินาที')}'
+                    '${_emotionDetails(session['emotion_rounds'])}',
                   ),
                   isThreeLine: true,
                 ),
@@ -207,6 +208,26 @@ class _ChildProgressDetailsState extends State<ChildProgressDetails> {
         ),
       ],
     );
+  }
+
+  String _emotionDetails(dynamic rounds) {
+    if (rounds is! List) return '';
+    final controller = AudyScope.of(context);
+    return rounds.whereType<Map>().map((round) {
+      final target = controller.tr(round['target'].toString().toLowerCase());
+      final answer = controller.tr(round['answer'].toString().toLowerCase());
+      final confidence = round['confidence'];
+      final outcome = switch (round['outcome']) {
+        'match' => ct(context, 'Match', 'ตรงกัน'),
+        'different' => ct(context, 'Different', 'ต่างกัน'),
+        'uncertain' => controller.tr('uncertain'),
+        _ => ct(context, 'Skipped', 'ข้าม'),
+      };
+      final score = confidence is num
+          ? ' (${(confidence * 100).round()}%)'
+          : '';
+      return '\n$target · ${ct(context, 'Answer', 'คำตอบ')} $answer · $outcome$score';
+    }).join();
   }
 
   String _date(dynamic raw) {
@@ -218,8 +239,9 @@ class _ChildProgressDetailsState extends State<ChildProgressDetails> {
 
   String _gameTitle(dynamic value) {
     const keys = {
-      'emotion_classify': 'emotion_classify',
-      'emotion_mimic': 'emotion_mimic',
+      'emotion': 'emotion_game',
+      'emotion_classify': 'emotion_game',
+      'emotion_mimic': 'emotion_game',
       'minipuzzle': 'mini_puzzle',
       'sorting': 'sorting_game',
       'reaction_time': 'reaction_time',

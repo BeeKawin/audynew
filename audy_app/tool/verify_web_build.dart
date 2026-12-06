@@ -21,6 +21,14 @@ void main() {
     throw StateError('Missing or invalid SQLite WebAssembly module.');
   }
   for (final path in [
+    'assets/assets/ai/face.onnx',
+    'assets/assets/ai/expression.onnx',
+    'assets/assets/ai/aligned_expression.onnx',
+    'emotion_runtime/bridge.js',
+    'emotion_runtime/worker.js',
+    'emotion_runtime/ort.wasm.min.mjs',
+    'emotion_runtime/ort-wasm-simd-threaded.mjs',
+    'emotion_runtime/ort-wasm-simd-threaded.wasm',
     'drift_worker.js',
     'flutter_bootstrap.js',
     'index.html',

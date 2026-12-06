@@ -1383,8 +1383,8 @@ class _RewardCard extends StatelessWidget {
 
   String _getConditionLabel(BuildContext context, RewardCondition condition) {
     final labels = {
-      RewardCondition.emotionClassify: _tr(context, 'emotion_classify'),
-      RewardCondition.emotionMimic: _tr(context, 'emotion_mimic'),
+      RewardCondition.emotionClassify: _tr(context, 'emotion_game'),
+      RewardCondition.emotionMimic: _tr(context, 'emotion_game'),
       RewardCondition.miniPuzzle: _tr(context, 'mini_puzzle'),
       RewardCondition.sortingGame: _tr(context, 'sorting_game'),
       RewardCondition.reactionTime: _tr(context, 'reaction_time'),

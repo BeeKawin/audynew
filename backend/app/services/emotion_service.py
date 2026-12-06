@@ -24,20 +24,9 @@ except ImportError:
         "transformers/torch not installed. Emotion classification will not work."
     )
 
-# Model label mapping (id -> label) as returned by the ViT model.
-# The model has 7 classes: angry, disgust, fear, happy, sad, surprise, neutral
-MODEL_LABELS = {
-    0: "angry",
-    1: "disgust",
-    2: "fear",
-    3: "happy",
-    4: "sad",
-    5: "surprise",
-    6: "neutral",
-}
-
 # Map model labels to app-friendly emotion names (7 emotions)
 MODEL_TO_APP = {
+    "anger": "Angry",
     "angry": "Angry",
     "disgust": "Disgust",
     "fear": "Scared",
@@ -140,12 +129,13 @@ class EmotionService:
         max_idx = int(np.argmax(probabilities))
         max_conf = float(probabilities[max_idx])
 
-        model_label = MODEL_LABELS.get(max_idx, "neutral")
-        app_emotion = MODEL_TO_APP.get(model_label, "Calm")
+        labels = self.model.config.id2label
+        model_label = labels[max_idx].lower()
+        app_emotion = MODEL_TO_APP[model_label]
 
         # Build all probabilities dict
         all_probs = {
-            MODEL_LABELS.get(i, f"class_{i}"): float(probabilities[i])
+            labels[i].lower(): float(probabilities[i])
             for i in range(len(probabilities))
         }
 

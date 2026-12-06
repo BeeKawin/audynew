@@ -262,8 +262,8 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
 
   String _conditionLabel(AudyController controller, RewardCondition condition) {
     return switch (condition) {
-      RewardCondition.emotionClassify => controller.tr('emotion_classify'),
-      RewardCondition.emotionMimic => controller.tr('emotion_mimic'),
+      RewardCondition.emotionClassify => controller.tr('emotion_game'),
+      RewardCondition.emotionMimic => controller.tr('emotion_game'),
       RewardCondition.miniPuzzle => controller.tr('mini_puzzle'),
       RewardCondition.sortingGame => controller.tr('sorting_game'),
       RewardCondition.reactionTime => controller.tr('reaction_time'),

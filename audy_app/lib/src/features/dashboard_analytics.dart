@@ -107,7 +107,7 @@ class StudentAnalytics {
       totalDurationSeconds += duration;
 
       final gameType = (s['gameType'] ?? s['game_type'] ?? '').toString();
-      if (gameType == 'emotion_classify') {
+      if (gameType == 'emotion' || gameType == 'emotion_classify') {
         emotionClassifySessions++;
         emotionClassifyAccuracySum += acc;
       } else if (gameType == 'reading' || gameType == 'social_chat') {

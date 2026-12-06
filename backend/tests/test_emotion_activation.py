@@ -1,4 +1,5 @@
 import unittest
+import numpy as np
 from unittest.mock import MagicMock, patch
 
 from app.config import settings
@@ -6,6 +7,23 @@ from app.services import emotion_service
 
 
 class EmotionActivationTest(unittest.TestCase):
+    def test_label_decoding_uses_model_metadata(self):
+        service = emotion_service.EmotionService.__new__(emotion_service.EmotionService)
+        service.initialized = True
+        service.processor = MagicMock()
+        service.model = MagicMock()
+        service.model.config.id2label = dict(enumerate(
+            ["anger", "disgust", "fear", "happy", "neutral", "sad", "surprise"]
+        ))
+        with patch.object(service, "preprocess", return_value={}), patch.object(
+            emotion_service, "torch", create=True
+        ):
+            for index, expected in [(4, "Calm"), (5, "Sad"), (6, "Surprised")]:
+                logits = np.zeros(7)
+                logits[index] = 10
+                service.model.return_value.logits[0].cpu().numpy.return_value = logits
+                self.assertEqual(service.classify(b"")["detected_emotion"], expected)
+
     def test_default_disabled_does_not_download(self):
         with patch.object(settings, "EMOTION_MODEL_ENABLED", False), patch.object(
             emotion_service, "ViTImageProcessor", create=True

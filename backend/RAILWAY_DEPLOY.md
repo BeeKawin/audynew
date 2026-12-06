@@ -3,7 +3,7 @@
 ## Overview
 This FastAPI backend provides:
 - Thai Chat API (`/api/thai-chat`) - Powered by Google Gemini
-- Emotion Classification API (`/api/emotion/classify`) - Powered by ONNX Runtime
+- Emotion Classification API (`/api/emotion/classify`) - optional legacy Hugging Face ViT service
 - Health checks and monitoring
 
 ## Prerequisites
@@ -11,7 +11,7 @@ This FastAPI backend provides:
 1. **Railway Account** - Sign up at https://railway.app (free tier available)
 2. **GitHub Account** - For deploying from repository
 3. **Google Gemini API Key** - Get from https://aistudio.google.com/app/apikey
-4. **ONNX Model File** - `models/model.onnx` (converted from TFLite)
+The student Emotion Game processes camera images on the device. Railway is optional for legacy classifier clients.
 
 ## Local Development
 
@@ -21,17 +21,6 @@ cd backend
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### Convert TFLite to ONNX (One-time)
-```bash
-# Install conversion dependencies
-pip install tensorflow tf2onnx
-
-# Run conversion script
-python scripts/convert_model.py
-
-# This creates: backend/models/model.onnx
 ```
 
 ### Run Locally
@@ -62,8 +51,6 @@ backend/
 │   ├── models/
 │   ├── routers/
 │   └── services/
-├── models/
-│   └── model.onnx          # ← Converted ONNX model (required!)
 ├── Dockerfile              # ← Railway deployment config
 ├── requirements.txt
 └── .env.example
@@ -100,22 +87,11 @@ PORT=8000
 
 **Important:** Get your Gemini API key from https://aistudio.google.com/app/apikey
 
-### 5. Add ONNX Model
+### 5. Optional legacy classifier
 
-Railway deployment requires the model file. You have two options:
-
-**Option A: Include in Git (Simple)**
-```bash
-# Make sure model.onnx is tracked
-git add backend/models/model.onnx
-git commit -m "Add ONNX emotion model"
-git push
-```
-
-**Option B: Railway Volume (Better for large files)**
-1. Railway Dashboard → Your Service → Volumes
-2. Create a volume mounted at `/app/models/`
-3. Upload model.onnx via Railway CLI or dashboard
+The default is `EMOTION_MODEL_ENABLED=false`. For legacy API clients, set it to
+`true` and allow the container to download the Hugging Face processor and weights.
+The student game loads its bundled models independently.
 
 ### 6. Deploy
 
@@ -183,9 +159,7 @@ curl -X POST https://your-app.up.railway.app/api/emotion/classify \
 ## Troubleshooting
 
 ### "Model not loaded" Error
-- Ensure `models/model.onnx` exists in the repository
-- Check Railway logs for file path issues
-- Verify the Dockerfile copies the models folder: `COPY models/ ./models/`
+- Check `EMOTION_MODEL_ENABLED`, PyTorch/Transformers installation, and the model download in the backend logs.
 
 ### "Service unavailable" (503)
 - Check that `GEMINI_API_KEY` is set in Railway variables

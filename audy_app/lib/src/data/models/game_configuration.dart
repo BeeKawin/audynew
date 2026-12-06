@@ -24,7 +24,25 @@ extension CaretakerGameKey on CaretakerGame {
 /// An immutable snapshot. Editors use a deep copy; previews never own a save API.
 class GameConfiguration {
   GameConfiguration(this.game, Map<String, dynamic> values)
-    : _encoded = jsonEncode(values);
+    : _encoded = jsonEncode(upgradeEmotionSettings(game, values));
+  static const emotionTargets = ['happy', 'sad', 'angry', 'scared'];
+
+  static Map<String, dynamic> upgradeEmotionSettings(
+    CaretakerGame game,
+    Map<String, dynamic> values,
+  ) {
+    final targets = values['target_emotions'];
+    if (game == CaretakerGame.emotion &&
+        values['choice_count'] == 2 &&
+        targets is List &&
+        targets.length >= 2 &&
+        targets.toSet().length == targets.length &&
+        targets.every(emotionTargets.contains)) {
+      return {...values, 'target_emotions': emotionTargets, 'choice_count': 4};
+    }
+    return values;
+  }
+
   final CaretakerGame game;
   final String _encoded;
   Map<String, dynamic> toJson() => jsonDecode(_encoded) as Map<String, dynamic>;
@@ -58,7 +76,7 @@ class GameConfiguration {
           'choice_count': 4,
           'round_count': 3,
           'image_mode': 'varied',
-          'advance_mode': 'automatic_1500ms',
+          'advance_mode': 'manual',
           'show_guide': true,
         },
         CaretakerGame.fruitCatch => {
@@ -207,8 +225,8 @@ class GameConfiguration {
         ]);
         flag('show_guide');
       case CaretakerGame.emotion:
-        subset('target_emotions', ['happy', 'sad', 'angry', 'scared'], 2);
-        choice('choice_count', [2, 4]);
+        subset('target_emotions', emotionTargets, 4);
+        choice('choice_count', [4]);
         choice('round_count', [1, 3, 5]);
         choice('image_mode', ['varied', 'consistent']);
         choice('advance_mode', [

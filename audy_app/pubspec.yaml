@@ -61,7 +61,12 @@ flutter:
     - assets/images/games/basket/fruits/
     - assets/mascot/
     - assets/3d/
-    - assets/ai/
+    - assets/ai/face.onnx
+    - assets/ai/expression.onnx
+    - assets/ai/face.LICENSE
+    - assets/ai/expression.LICENSE
+    - assets/ai/aligned_expression.onnx
+    - assets/ai/aligned_expression.LICENSE
     - assets/images/games/flashcard/animals/
     - assets/images/games/flashcard/fruits/
     - assets/images/games/flashcard/vetgetable/

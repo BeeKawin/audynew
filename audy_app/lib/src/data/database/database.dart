@@ -53,8 +53,13 @@ class AppDatabase extends _$AppDatabase {
     'payload TEXT NOT NULL, PRIMARY KEY (child_id, game_key))',
   );
 
+  Future<void> _createEmotionPlays() => customStatement(
+    'CREATE TABLE IF NOT EXISTS emotion_plays (child TEXT NOT NULL, play TEXT NOT NULL, '
+    'payload TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(child,play))',
+  );
+
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration {
@@ -62,6 +67,7 @@ class AppDatabase extends _$AppDatabase {
       onCreate: (m) async {
         await m.createAll();
         await _createStudentConfigCache();
+        await _createEmotionPlays();
       },
       onUpgrade: (m, from, to) async {
         // Migration from version 1 to 2: Add game counter columns
@@ -110,6 +116,7 @@ class AppDatabase extends _$AppDatabase {
           });
         }
         if (from <= 9) await _createStudentConfigCache();
+        if (from <= 10) await _createEmotionPlays();
       },
     );
   }

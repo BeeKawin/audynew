@@ -629,7 +629,13 @@ void main() {
           await tester.ensureVisible(find.text('Happy'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Happy'));
-          await tester.pump(const Duration(milliseconds: 1600));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Next: make a'), findsNothing);
+          final next = find.text('Continue to selfie target');
+          await tester.ensureVisible(next);
+          await tester.pumpAndSettle();
+          await tester.tap(next);
+          await tester.pumpAndSettle();
           expect(find.textContaining('Next: make a'), findsOneWidget);
         } else {
           await tester.tap(find.text('สวัสดี'));

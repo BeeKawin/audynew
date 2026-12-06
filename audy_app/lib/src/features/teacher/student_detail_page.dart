@@ -21,7 +21,7 @@ class StudentDetailPage extends StatelessWidget {
   });
 
   static const List<Map<String, String>> _gameTypes = [
-    {'key': 'emotion_classify', 'label': 'Emotion Recognition'},
+    {'key': 'emotion', 'label': 'Emotion Game'},
     // {'key': 'emotion_mimic', 'label': 'Emotion Mimicking'},
     {'key': 'minipuzzle', 'label': 'Mini Puzzle'},
     {'key': 'sorting', 'label': 'Shape Sorting'},
@@ -183,7 +183,7 @@ class StudentDetailPage extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: assignments.map((assign) {
                               final gameName = _gameTypes.firstWhere(
-                                (g) => g['key'] == assign['game_type'],
+                                (g) => g['key'] == (const ['emotion_classify','emotion_mimic'].contains(assign['game_type']) ? 'emotion' : assign['game_type']),
                                 orElse: () => {'label': assign['game_type'] as String},
                               )['label'];
                               final double percent = (assign['current_count'] as int) / (assign['target_count'] as int);

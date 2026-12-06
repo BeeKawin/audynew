@@ -18,7 +18,7 @@ class MimicResultScreen extends StatefulWidget {
 
   final ImageProvider capturedImage;
   final String expectedEmotion;
-  final String detectedEmotion;
+  final String? detectedEmotion;
   final double confidence;
 
   @override
@@ -29,7 +29,7 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
   bool _isContinuing = false;
 
   bool get isMatch {
-    return widget.detectedEmotion.toLowerCase() ==
+    return widget.detectedEmotion?.toLowerCase() ==
         widget.expectedEmotion.toLowerCase();
   }
 
@@ -39,7 +39,7 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
     // Play correct/wrong sound based on result
     if (isMatch) {
       SoundService.instance.playCorrect();
-    } else {
+    } else if (widget.detectedEmotion != null) {
       SoundService.instance.playWrong();
     }
   }
@@ -68,6 +68,11 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
     controller.completeEmotionRound(
       isMatch: isMatch,
       confidence: widget.confidence,
+      outcome: widget.detectedEmotion == null
+          ? 'uncertain'
+          : isMatch
+          ? 'match'
+          : 'different',
     );
     navigator.pop(true);
   }
@@ -94,124 +99,132 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AudyResponsivePage(
-      scrollable: false,
-      builder: (context, adaptive) {
-        return Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        InkWell(
-                          onTap: () {
-                            SoundService.instance.playTap();
-                            Navigator.pop(context);
-                          },
-                          borderRadius: BorderRadius.circular(
-                            AudySpacing.radiusMedium,
-                          ),
-                          child: SizedBox(
-                            width: AudySpacing.touchTargetMin,
-                            height: AudySpacing.touchTargetMin,
-                            child: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: AudySpacing.iconMedium,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AudySpacing.elementGap),
-                    Container(
-                      width: 200,
-                      height: 200,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          AudySpacing.radiusXLarge,
-                        ),
-                        boxShadow: AudyShadows.cardShadow,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AudySpacing.radiusXLarge,
-                        ),
-                        child: Image(
-                          image: widget.capturedImage,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AudySpacing.sectionGap),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AudySpacing.cardPadding,
-                        vertical: AudySpacing.elementGap,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AudyColors.backgroundCard,
-                        borderRadius: BorderRadius.circular(
-                          AudySpacing.radiusLarge,
-                        ),
-                        boxShadow: [AudyShadows.soft],
-                      ),
-                      child: Column(
+    final tr = AudyScope.of(context).tr;
+    return PopScope(
+      canPop: !_isContinuing,
+      child: AudyResponsivePage(
+        scrollable: false,
+        builder: (context, adaptive) {
+          return Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      Row(
                         children: [
-                          _EmotionRow(
-                            label: 'Expected',
-                            emotion: widget.expectedEmotion,
-                          ),
-                          const SizedBox(height: AudySpacing.elementGap),
-                          _EmotionRow(
-                            label: 'You showed',
-                            emotion: widget.detectedEmotion,
-                          ),
-                          const SizedBox(height: AudySpacing.smallGap),
-                          Text(
-                            'Confidence: ${(widget.confidence * 100).round()}%',
-                            style: AudyTypography.bodySmall.copyWith(
-                              color: AudyColors.textLight,
+                          InkWell(
+                            onTap: _isContinuing
+                                ? null
+                                : () {
+                                    SoundService.instance.playTap();
+                                    Navigator.pop(context);
+                                  },
+                            borderRadius: BorderRadius.circular(
+                              AudySpacing.radiusMedium,
+                            ),
+                            child: SizedBox(
+                              width: AudySpacing.touchTargetMin,
+                              height: AudySpacing.touchTargetMin,
+                              child: const Icon(
+                                Icons.arrow_back_rounded,
+                                size: AudySpacing.iconMedium,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: AudySpacing.sectionGap),
-                    _FeedbackSection(
-                      isMatch: isMatch,
-                      expectedEmotion: widget.expectedEmotion,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AudySpacing.elementGap),
-            SizedBox(
-              width: double.infinity,
-              height: AudySpacing.buttonHeight + 12,
-              child: ElevatedButton(
-                onPressed: _isContinuing ? null : _handleContinueTap,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isMatch
-                      ? AudyColors.mintGreen
-                      : AudyColors.skyBlue,
-                  foregroundColor: AudyColors.textOnColor,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      AudySpacing.radiusXLarge,
-                    ),
+                      const SizedBox(height: AudySpacing.elementGap),
+                      Container(
+                        width: 200,
+                        height: 200,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            AudySpacing.radiusXLarge,
+                          ),
+                          boxShadow: AudyShadows.cardShadow,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AudySpacing.radiusXLarge,
+                          ),
+                          child: Image(
+                            image: widget.capturedImage,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AudySpacing.sectionGap),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AudySpacing.cardPadding,
+                          vertical: AudySpacing.elementGap,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AudyColors.backgroundCard,
+                          borderRadius: BorderRadius.circular(
+                            AudySpacing.radiusLarge,
+                          ),
+                          boxShadow: [AudyShadows.soft],
+                        ),
+                        child: Column(
+                          children: [
+                            _EmotionRow(
+                              label: tr('emotion_target'),
+                              emotion: widget.expectedEmotion,
+                            ),
+                            const SizedBox(height: AudySpacing.elementGap),
+                            _EmotionRow(
+                              label: tr('emotion_reading'),
+                              emotion: widget.detectedEmotion ?? 'uncertain',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AudySpacing.sectionGap),
+                      _FeedbackSection(
+                        isMatch: isMatch,
+                        expectedEmotion: widget.expectedEmotion,
+                        uncertain: widget.detectedEmotion == null,
+                      ),
+                    ],
                   ),
-                  elevation: 4,
                 ),
-                child: Text('Continue', style: AudyTypography.buttonText),
               ),
-            ),
-            const SizedBox(height: AudySpacing.sectionGap),
-          ],
-        );
-      },
+              if (!isMatch)
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _isContinuing
+                      ? null
+                      : () => Navigator.pop(context, false),
+                  child: Text(tr('try_again')),
+                ),
+              const SizedBox(height: AudySpacing.elementGap),
+              SizedBox(
+                width: double.infinity,
+                height: AudySpacing.buttonHeight + 12,
+                child: ElevatedButton(
+                  onPressed: _isContinuing ? null : _handleContinueTap,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isMatch
+                        ? AudyColors.mintGreen
+                        : AudyColors.skyBlue,
+                    foregroundColor: AudyColors.textOnColor,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        AudySpacing.radiusXLarge,
+                      ),
+                    ),
+                    elevation: 4,
+                  ),
+                  child: Text(tr('continue'), style: AudyTypography.buttonText),
+                ),
+              ),
+              const SizedBox(height: AudySpacing.sectionGap),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -237,7 +250,10 @@ class _EmotionRow extends StatelessWidget {
                 color: AudyColors.textLight,
               ),
             ),
-            Text(emotion, style: AudyTypography.headingSmall),
+            Text(
+              AudyScope.of(context).tr(emotion.toLowerCase()),
+              style: AudyTypography.headingSmall,
+            ),
           ],
         ),
       ],
@@ -248,10 +264,12 @@ class _EmotionRow extends StatelessWidget {
 class _FeedbackSection extends StatelessWidget {
   const _FeedbackSection({
     required this.isMatch,
+    required this.uncertain,
     required this.expectedEmotion,
   });
 
   final bool isMatch;
+  final bool uncertain;
   final String expectedEmotion;
 
   @override
@@ -266,14 +284,21 @@ class _FeedbackSection extends StatelessWidget {
           ),
           const SizedBox(height: AudySpacing.smallGap),
           Text(
-            'Amazing!',
+            AudyScope.of(context).tr('wonderful'),
             style: AudyTypography.displayMedium.copyWith(
               color: AudyColors.mintGreen,
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'That looks like $expectedEmotion!',
+            AudyScope.of(context).tr(
+              'emotion_match',
+              params: {
+                'emotion': AudyScope.of(
+                  context,
+                ).tr(expectedEmotion.toLowerCase()),
+              },
+            ),
             style: AudyTypography.bodyLarge,
             textAlign: TextAlign.center,
           ),
@@ -290,14 +315,16 @@ class _FeedbackSection extends StatelessWidget {
         ),
         const SizedBox(height: AudySpacing.smallGap),
         Text(
-          'Almost!',
+          AudyScope.of(
+            context,
+          ).tr(uncertain ? 'emotion_unsure' : 'emotion_good_try'),
           style: AudyTypography.displayMedium.copyWith(
             color: AudyColors.warning,
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          'Let\'s try again next time!',
+          AudyScope.of(context).tr('emotion_next'),
           style: AudyTypography.bodyLarge,
           textAlign: TextAlign.center,
         ),

@@ -38,6 +38,7 @@ void main() {
       await local.seedInitialData();
       expect(await tables(db), isNot(contains('achievements')));
       expect(await tables(db), isNot(contains('user_achievements')));
+      expect(await tables(db), contains('emotion_plays'));
       expect((await db.select(db.userProgress).get()).length, 1);
       expect((await local.getProgress())!.learningPoints, 0);
       expect((await local.getUserPreferences())!.ownedSkinIdSet, {0});
@@ -137,7 +138,7 @@ void main() {
         (await db.customSelect('pragma user_version').get()).single.read<int>(
           'user_version',
         ),
-        10,
+        db.schemaVersion,
       );
       expect(
         (await db.customSelect('select * from user_progress').get())

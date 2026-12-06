@@ -26,6 +26,8 @@ class EmotionCharacterWidget extends StatelessWidget {
 
   IconData get _icon {
     switch (emotion) {
+      case 'uncertain':
+        return Icons.help_outline_rounded;
       case 'Happy':
         return Icons.sentiment_very_satisfied_rounded;
       case 'Sad':

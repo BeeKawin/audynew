@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-
 import '../../core/audy_theme.dart';
 import '../../core/audy_ui.dart';
 import '../../core/emotion_character_widget.dart';
@@ -15,6 +12,7 @@ import '../../services/emotion_service.dart';
 import '../../services/face_guidance_service.dart';
 import '../../services/interactive_input_service.dart';
 import '../../services/sound_service.dart';
+import '../../state/audy_controller.dart';
 import '../../widgets/robot_panel_layout.dart';
 import '../../widgets/student_game_entry.dart';
 import '../../widgets/virtual_robot_panel.dart';
@@ -45,7 +43,6 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
   bool _isAnalyzingFrame = false;
   bool _isProcessing = false;
   String? _errorMessage;
-  String? _captureHintMessage;
 
   @override
   void initState() {
@@ -75,160 +72,153 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
     );
   }
 
+  Timer? _webFrames;
+  DateTime? _readySince;
+  bool _manualCapture = false;
+  bool _opening = false;
+  bool _requestedPhoto = false;
+  bool get _current => mounted && ModalRoute.of(context)?.isCurrent == true;
+  String _tr(String key) => AudyScope.of(context).tr(key);
+
   Future<void> _initCamera() async {
+    if (_opening) return;
+    _opening = true;
     try {
+      final previous = _cameraController;
+      _cameraController = null;
+      if (previous != null) await previous.dispose();
       final cameras = await availableCameras();
+      if (!mounted) return;
       if (cameras.isEmpty) {
-        if (mounted) {
-          setState(() => _errorMessage = 'No camera found on this device.');
-        }
-        return;
+        throw CameraException('CameraMissing', '');
       }
-
-      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-        _selectedCamera = cameras.firstWhere(
-          (c) => c.lensDirection == CameraLensDirection.front,
-          orElse: () => cameras.first,
-        );
-      } else {
-        _selectedCamera = cameras.first;
-      }
-
-      _cameraController = CameraController(
+      _selectedCamera = cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+      final controller = CameraController(
         _selectedCamera!,
         ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: _cameraImageFormatGroup(),
       );
-
-      await _cameraController!.initialize();
-      if (mounted) {
-        setState(() => _isCameraReady = true);
+      _cameraController = controller;
+      await controller.initialize();
+      if (!mounted) return;
+      try {
+        await controller.setFlashMode(FlashMode.off);
+      } on CameraException {
+        /* No torch. */
       }
-
+      if (!mounted) return;
+      setState(() {
+        _isCameraReady = true;
+        _errorMessage = null;
+      });
       await _startFaceGuidanceStream();
-    } catch (e) {
-      if (mounted) {
-        final msg = e.toString().toLowerCase();
-        if (msg.contains('permission') || msg.contains('denied')) {
-          setState(
-            () => _errorMessage =
-                'Camera permission denied. Please allow camera access and try again.',
-          );
-        } else {
-          setState(() => _errorMessage = 'Could not access camera.');
-        }
-      }
-    }
-  }
-
-  Future<void> _takePhoto() async {
-    if (_cameraController == null ||
-        !_cameraController!.value.isInitialized ||
-        _isProcessing) {
-      return;
-    }
-
-    SoundService.instance.playCameraShutter();
-
-    setState(() {
-      _isProcessing = true;
-      _captureHintMessage = null;
-      _errorMessage = null;
-    });
-
-    try {
-      await _stopFaceGuidanceStream();
-
-      final image = await _cameraController!.takePicture();
-      if (kIsWeb) {
-        final bytes = await image.readAsBytes();
-        // Conditional export accepts bytes on web and File on native.
-        final result = await EmotionService.detectEmotion(bytes as dynamic);
-        if (!mounted) return;
-        if (result.detectedEmotion.toLowerCase() ==
-            widget.targetEmotion.toLowerCase()) {
-          await _showResult(MemoryImage(bytes), result);
-        } else {
-          setState(() {
-            _isProcessing = false;
-            _captureHintMessage =
-                'Detected ${result.detectedEmotion}. Try again when ready.';
-          });
-        }
-        return;
-      }
-      final rawFile = File(image.path);
-
-      final preparedFile = await _prepareImageForDetection(rawFile);
-      if (preparedFile == null) {
-        if (mounted) {
-          setState(() => _isProcessing = false);
-          await _startFaceGuidanceStream();
-        }
-        return;
-      }
-
-      if (mounted) {
-        final result = await EmotionService.detectEmotion(preparedFile);
-
-        if (mounted) {
-          final isMatch =
-              result.detectedEmotion.toLowerCase() ==
-              widget.targetEmotion.toLowerCase();
-
-          if (isMatch) {
-            await _showResult(FileImage(preparedFile), result);
-          } else {
-            setState(() {
-              _isProcessing = false;
-              _captureHintMessage =
-                  'Detected ${result.detectedEmotion}. Try a ${widget.targetEmotion} face!';
-            });
-            await Future.delayed(const Duration(milliseconds: 1500));
-            if (mounted) {
-              await _startFaceGuidanceStream();
-            }
-          }
-        }
-      }
-    } on EmotionLoadException catch (e) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _isProcessing = false;
-          _errorMessage = 'Emotion detection unavailable: ${e.message}';
+          _isCameraReady = false;
+          final code = error is CameraException ? error.code.toLowerCase() : '';
+          _errorMessage = _tr(
+            code.contains('denied') || code.contains('restrict')
+                ? 'emotion_camera_permission'
+                : 'emotion_camera_missing',
+          );
         });
-        await _startFaceGuidanceStream();
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not take photo. Try again.')),
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<Uint8List> _readPhoto() async {
+    final photo = await _cameraController!.takePicture();
+    try {
+      return await photo.readAsBytes();
+    } finally {
+      await EmotionService.discardCapture(photo.path);
+    }
+  }
+
+  Future<void> _takePhoto([Uint8List? frame]) async {
+    if (!_current || !_isCameraReady || _isProcessing) return;
+    if (_isAnalyzingFrame && frame == null) {
+      _requestedPhoto = true;
+      return;
+    }
+    _requestedPhoto = false;
+    SoundService.instance.playCameraShutter();
+    setState(() {
+      _isProcessing = true;
+      _errorMessage = null;
+    });
+    _readySince = null;
+    await _stopFaceGuidanceStream();
+    try {
+      final bytes = frame ?? await _readPhoto();
+      final result = await EmotionService.detectEmotion(
+        bytes,
+      ).timeout(const Duration(seconds: 35));
+      if (!mounted || !_current) return;
+      final photo = MemoryImage(bytes);
+      final page = StudentGameGuard.capture(
+        context,
+        MimicResultScreen(
+          capturedImage: photo,
+          expectedEmotion: widget.targetEmotion,
+          detectedEmotion: result.detectedEmotion,
+          confidence: result.confidenceScore,
+        ),
+      );
+      bool? completed;
+      try {
+        completed = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (_) => page),
         );
-        await _startFaceGuidanceStream();
+      } finally {
+        await photo.evict();
+      }
+      if (!mounted || !_current) return;
+      if (completed == true) {
+        Navigator.pop(context, true);
+        return;
+      }
+    } on CameraException catch (_) {
+      if (mounted) {
+        setState(() {
+          _isCameraReady = false;
+          _errorMessage = _tr('emotion_camera_missing');
+        });
+      }
+    } on FaceFrameException catch (error) {
+      if (mounted) {
+        setState(
+          () => _faceGuidanceResult = FaceGuidanceResult(status: error.status),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage = _tr('emotion_analysis_error'));
+      }
+    } finally {
+      if (_current) {
+        setState(() => _isProcessing = false);
+        if (_errorMessage == null) await _startFaceGuidanceStream();
       }
     }
   }
 
-  Future<void> _showResult(ImageProvider image, EmotionResult result) async {
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final page = StudentGameGuard.capture(
-      context,
-      MimicResultScreen(
-        capturedImage: image,
-        expectedEmotion: widget.targetEmotion,
-        detectedEmotion: result.detectedEmotion,
-        confidence: result.confidence,
-      ),
+  void _skipCamera() {
+    if (!_current || _isProcessing) return;
+    AudyScope.of(context).completeEmotionRound(
+      isMatch: false,
+      confidence: 0,
+      outcome: 'unavailable',
     );
-    final completed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(builder: (_) => page),
-    );
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.pop(context, completed);
-    }
+    Navigator.pop(context, true);
   }
 
   ImageFormatGroup? _cameraImageFormatGroup() {
@@ -240,131 +230,101 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
 
   Future<void> _startFaceGuidanceStream() async {
     final controller = _cameraController;
-    if (!_faceGuidance.isSupported ||
-        controller == null ||
-        !controller.value.isInitialized ||
-        controller.value.isStreamingImages ||
-        _isProcessing) {
+    if (controller == null || !_isCameraReady || _isProcessing || !_current) {
       return;
     }
-
-    try {
-      await controller.startImageStream(_handleCameraImage);
-    } catch (e) {
-      debugPrint('SelfieCaptureScreen: face guidance stream skipped - $e');
+    _readySince = null;
+    if (kIsWeb) {
+      _webFrames?.cancel();
+      _webFrames = Timer.periodic(
+        _faceAnalysisInterval,
+        (_) => _analyzeWebFrame(),
+      );
+    } else if (_faceGuidance.isSupported) {
+      try {
+        if (!controller.value.isStreamingImages) {
+          await controller.startImageStream(_handleCameraImage);
+        }
+      } catch (_) {
+        if (mounted) setState(() => _manualCapture = true);
+      }
+    } else {
+      setState(() => _manualCapture = true);
     }
   }
 
   Future<void> _stopFaceGuidanceStream() async {
+    _webFrames?.cancel();
+    _webFrames = null;
     final controller = _cameraController;
-    if (controller == null ||
-        !controller.value.isInitialized ||
-        !controller.value.isStreamingImages) {
-      return;
+    if (controller != null && controller.value.isStreamingImages) {
+      try {
+        await controller.stopImageStream();
+      } on CameraException {
+        /* Already stopped. */
+      }
     }
+  }
 
+  Future<void> _analyzeWebFrame() async {
+    if (!_current || _isAnalyzingFrame || _isProcessing) return;
+    _isAnalyzingFrame = true;
     try {
-      await controller.stopImageStream();
-    } catch (e) {
-      debugPrint('SelfieCaptureScreen: face guidance stream stop skipped - $e');
+      final bytes = await _readPhoto();
+      final status = await EmotionService.guidance(bytes);
+      if (_acceptGuidance(status) || _requestedPhoto) await _takePhoto(bytes);
+    } catch (_) {
+      _webFrames?.cancel();
+      if (_current) {
+        setState(() {
+          _manualCapture = true;
+          _errorMessage = _tr('emotion_analysis_error');
+        });
+      }
+    } finally {
+      _isAnalyzingFrame = false;
     }
+  }
+
+  bool _acceptGuidance(FaceGuidanceStatus status) {
+    if (!_current || _isProcessing) return false;
+    setState(() {
+      _faceGuidanceResult = FaceGuidanceResult(status: status);
+      _manualCapture = status == FaceGuidanceStatus.unsupported;
+    });
+    if (status != FaceGuidanceStatus.ready) {
+      _readySince = null;
+      return false;
+    }
+    final now = DateTime.now();
+    _readySince ??= now;
+    return now.difference(_readySince!) >= const Duration(seconds: 1);
   }
 
   Future<void> _handleCameraImage(CameraImage image) async {
-    final controller = _cameraController;
-    final selectedCamera = _selectedCamera;
-    if (!mounted ||
-        _isProcessing ||
-        _isAnalyzingFrame ||
-        controller == null ||
-        selectedCamera == null) {
-      return;
-    }
-
+    if (!_current || _isProcessing || _isAnalyzingFrame) return;
     final now = DateTime.now();
-    if (now.difference(_lastFaceAnalysis) < _faceAnalysisInterval) {
-      return;
-    }
-
+    if (now.difference(_lastFaceAnalysis) < _faceAnalysisInterval) return;
     _lastFaceAnalysis = now;
     _isAnalyzingFrame = true;
-
-    final result = await _faceGuidance.analyzeCameraImage(
-      image: image,
-      camera: selectedCamera,
-      deviceOrientation: controller.value.deviceOrientation,
-    );
-
-    if (mounted && !_isProcessing) {
-      setState(() {
-        _faceGuidanceResult = result;
-        _captureHintMessage = null;
-      });
-
-      if (result.isReady) {
-        unawaited(_takePhoto());
-      }
-    }
-
-    _isAnalyzingFrame = false;
-  }
-
-  Future<File?> _prepareImageForDetection(File rawFile) async {
-    final faceResult = await _faceGuidance.analyzeImageFile(rawFile);
-
-    if (faceResult.isReady) {
-      final croppedFile = await _faceGuidance.cropFaceFromFile(
-        rawFile,
-        faceResult.faceBox!,
-      );
-      return croppedFile ?? _compressImage(rawFile);
-    }
-
-    if (faceResult.canRetryCapture) {
-      if (mounted) {
-        setState(() {
-          _faceGuidanceResult = faceResult;
-          _captureHintMessage = _messageForStatus(faceResult.status);
-        });
-      }
-      return null;
-    }
-
-    return _compressImage(rawFile);
-  }
-
-  Future<File> _compressImage(File imageFile) async {
+    bool capture = false;
     try {
-      final bytes = await imageFile.readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 640);
-      final frame = await codec.getNextFrame();
-      final resizedImage = frame.image;
-
-      final byteData = await resizedImage.toByteData(
-        format: ui.ImageByteFormat.png,
+      final result = await _faceGuidance.analyzeCameraImage(
+        image: image,
+        camera: _selectedCamera!,
+        deviceOrientation: _cameraController!.value.deviceOrientation,
       );
-
-      if (byteData == null) return imageFile;
-
-      final tempDir = await getTemporaryDirectory();
-      final compressedFile = File(
-        '${tempDir.path}/compressed_emotion_${DateTime.now().millisecondsSinceEpoch}.png',
-      );
-      await compressedFile.writeAsBytes(byteData.buffer.asUint8List());
-
-      codec.dispose();
-      resizedImage.dispose();
-
-      return compressedFile;
-    } catch (_) {
-      return imageFile;
+      capture = _acceptGuidance(result.status);
+    } finally {
+      _isAnalyzingFrame = false;
     }
+    if (capture || _requestedPhoto) await _takePhoto();
   }
 
   @override
   void dispose() {
+    _webFrames?.cancel();
     _bleInputSub?.cancel();
-    unawaited(_stopFaceGuidanceStream());
     unawaited(_faceGuidance.dispose());
     unawaited(_cameraController?.dispose() ?? Future<void>.value());
     super.dispose();
@@ -410,21 +370,36 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
                     ],
                   ),
                   const SizedBox(height: AudySpacing.elementGap),
-                  Text('Make this face', style: AudyTypography.headingMedium),
+                  Text(
+                    AudyScope.of(context).tr(
+                      'emotion_mimic_target',
+                      params: {
+                        'emotion': _tr(widget.targetEmotion.toLowerCase()),
+                      },
+                    ),
+                    style: AudyTypography.headingMedium,
+                  ),
                   const SizedBox(height: AudySpacing.smallGap),
                   EmotionCharacterWidget(
                     emotion: widget.targetEmotion,
                     size: 120,
                   ),
                   const SizedBox(height: AudySpacing.sectionGap),
-                  if (kIsWeb)
+                  if ((kIsWeb || _manualCapture) && _errorMessage == null)
                     ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
                       onPressed: _isCameraReady && !_isProcessing
                           ? _takePhoto
                           : null,
                       icon: const Icon(Icons.camera_alt_rounded),
                       label: Text(
-                        _isProcessing ? 'Analyzing...' : 'Take photo',
+                        _tr(
+                          _isProcessing
+                              ? 'emotion_analyzing'
+                              : 'emotion_take_photo',
+                        ),
                       ),
                     ),
                   Expanded(
@@ -454,6 +429,33 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
                       style: AudyTypography.bodyMedium.copyWith(
                         color: AudyColors.error,
                       ),
+                    ),
+                  if (_errorMessage != null)
+                    Wrap(
+                      children: [
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: _isProcessing
+                              ? null
+                              : () async {
+                                  if (!_isCameraReady) {
+                                    await _initCamera();
+                                    return;
+                                  }
+                                  await _takePhoto();
+                                },
+                          child: Text(_tr('try_again')),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: _skipCamera,
+                          child: Text(_tr('emotion_skip')),
+                        ),
+                      ],
                     ),
                   if (_errorMessage == null) ...[
                     Container(
@@ -492,7 +494,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              'Analyzing emotion...',
+                              _tr('emotion_analyzing'),
                               style: AudyTypography.bodyLarge.copyWith(
                                 color: AudyColors.skyBlue,
                                 fontWeight: FontWeight.bold,
@@ -506,9 +508,11 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              kIsWeb
-                                  ? 'Take a photo when ready'
-                                  : 'Auto face detection active',
+                              _tr(
+                                _manualCapture
+                                    ? 'emotion_take_photo'
+                                    : 'emotion_auto',
+                              ),
                               style: AudyTypography.bodyLarge.copyWith(
                                 color: AudyColors.textPrimary,
                                 fontWeight: FontWeight.w600,
@@ -530,8 +534,8 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
   }
 
   Widget _buildCameraView() {
-    if (_errorMessage != null) {
-      return const Center(
+    if (_errorMessage != null && !_isCameraReady) {
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -542,7 +546,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
             ),
             SizedBox(height: 16),
             Text(
-              'Camera not available',
+              _tr('emotion_camera_missing'),
               style: TextStyle(fontSize: 18, color: AudyColors.textLight),
             ),
           ],
@@ -554,7 +558,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
       return CameraPreview(_cameraController!);
     }
 
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -568,7 +572,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
           ),
           SizedBox(height: 16),
           Text(
-            'Requesting camera access...',
+            _tr('emotion_camera_start'),
             style: TextStyle(fontSize: 18, color: AudyColors.textLight),
           ),
         ],
@@ -577,16 +581,13 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
   }
 
   Widget _buildGuidanceMessage() {
-    final message =
-        _captureHintMessage ?? _messageForStatus(_faceGuidanceResult.status);
+    final message = _messageForStatus(_faceGuidanceResult.status);
 
     if (_errorMessage != null || message == null) {
       return const SizedBox(height: 36);
     }
 
-    final isReady =
-        _faceGuidanceResult.status == FaceGuidanceStatus.ready &&
-        _captureHintMessage == null;
+    final isReady = _faceGuidanceResult.status == FaceGuidanceStatus.ready;
     final color = isReady ? AudyColors.mintGreen : AudyColors.warning;
 
     return SizedBox(
@@ -619,15 +620,15 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
       case FaceGuidanceStatus.unsupported:
         return null;
       case FaceGuidanceStatus.noFace:
-        return 'Show your face';
+        return _tr('emotion_no_face');
       case FaceGuidanceStatus.tooFar:
-        return 'Move closer';
+        return _tr('emotion_closer');
       case FaceGuidanceStatus.notCentered:
-        return 'Center your face';
+        return _tr('emotion_center');
       case FaceGuidanceStatus.multipleFaces:
-        return 'One face only';
+        return _tr('emotion_one');
       case FaceGuidanceStatus.ready:
-        return 'Ready';
+        return _tr('emotion_ready');
     }
   }
 }

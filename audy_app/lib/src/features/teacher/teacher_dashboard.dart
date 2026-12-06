@@ -66,11 +66,11 @@ class _TeacherDashboardState extends State<TeacherDashboard> {
   // Homework form state
   bool _assignToWholeClass = false;
   String? _selectedStudentId;
-  String _selectedGameType = 'emotion_classify';
+  String _selectedGameType = 'emotion';
   int _selectedTargetCount = 3;
 
   final List<Map<String, String>> _gameTypes = [
-    {'key': 'emotion_classify', 'label': 'Emotion Recognition'},
+    {'key': 'emotion', 'label': 'Emotion Game'},
     // {'key': 'emotion_mimic', 'label': 'Emotion Mimicking'},
     {'key': 'minipuzzle', 'label': 'Mini Puzzle'},
     {'key': 'reading', 'label': 'Read & Speak'},
@@ -220,7 +220,9 @@ class _TeacherDashboardState extends State<TeacherDashboard> {
   List<_TeacherRecommendation> _getRecommendations() {
     final List<_TeacherRecommendation> recs = [];
     final Map<String, String> gameLabels = {
-      'emotion_classify': 'Emotion Recognition',
+      'emotion': 'Emotion Game',
+      'emotion_classify': 'Emotion Game',
+      'emotion_mimic': 'Emotion Game',
       'minipuzzle': 'Mini Puzzle',
       'sorting': 'Shape Sorting',
       'reaction_time': 'Reaction Time',
@@ -231,7 +233,9 @@ class _TeacherDashboardState extends State<TeacherDashboard> {
     };
 
     final Map<String, String> targetedSkills = {
-      'emotion_classify': 'Identify Facial Expressions & Emotions',
+      'emotion': 'Identify and mimic expressions',
+      'emotion_classify': 'Identify and mimic expressions',
+      'emotion_mimic': 'Identify and mimic expressions',
       'minipuzzle': 'Spatial Reasoning & Pattern Recognition',
       'sorting': 'Classification & Visual Association',
       'reaction_time': 'Focus, Attention, & Processing Speed',

@@ -7,6 +7,7 @@ import '../../core/audy_ui.dart';
 import '../../core/emotion_character_widget.dart';
 import '../../core/emotion_images.dart';
 import '../../data/models/student_game_options.dart';
+import '../../data/repositories/emotion_session_repository.dart';
 import '../../services/bluetooth_service.dart';
 import '../../services/interactive_input_service.dart';
 import '../../services/sound_service.dart';
@@ -52,10 +53,11 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
   bool _isCorrect = false;
   bool _prepared = false;
   bool _captureOpen = false;
+  bool _saveFailed = false;
   bool _offerCapture = false;
   Timer? _captureTimer;
   final Map<int, String> _roundImagePaths = {};
-  final DateTime _sessionStartedAt = DateTime.now();
+  DateTime _sessionStartedAt = DateTime.now();
 
   StreamSubscription<AudyBleMessage>? _bleInputSub;
   @override
@@ -150,10 +152,16 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
   Widget build(BuildContext context) {
     final controller = AudyScope.of(context);
 
-    if (controller.isClassifyGameComplete) {
+    if (controller.isClassifyGameComplete && !_captureOpen && !_saveFailed) {
       return EmotionClassifyCompleteScreen(
         controller: controller,
-        sessionStartedAt: _sessionStartedAt,
+        onPlayAgain: () {
+          setState(() {
+            _sessionStartedAt = DateTime.now();
+            _roundImagePaths.clear();
+            controller.startEmotionSession(widget.options);
+          });
+        },
       );
     }
 
@@ -323,7 +331,7 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
                                       ),
                                       child: Center(
                                         child: Text(
-                                          option,
+                                          controller.tr(option.toLowerCase()),
                                           style: AudyTypography.headingSmall
                                               .copyWith(
                                                 color: AudyColors.textPrimary,
@@ -344,7 +352,9 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
                     const SizedBox(height: AudySpacing.elementGap),
                     Center(
                       child: Text(
-                        controller.classifyFeedback,
+                        _saveFailed
+                            ? controller.tr('emotion_save_failed')
+                            : controller.classifyFeedback,
                         textAlign: TextAlign.center,
                         style: AudyTypography.bodyLarge,
                       ),
@@ -370,7 +380,9 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
   }
 
   void _handleAnswer(String answer, AudyController controller) {
-    if (_showingFeedback) return;
+    if (_showingFeedback || _captureOpen || controller.isClassifyGameComplete) {
+      return;
+    }
 
     final isCorrect =
         answer == controller.currentClassifyQuestion.correctAnswer;
@@ -389,9 +401,7 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
     }
 
     controller.submitClassifyAnswer(answer);
-    final delay = widget.options == null
-        ? const Duration(milliseconds: 1500)
-        : widget.options!.advanceDelay;
+    final delay = widget.options?.advanceDelay;
     if (delay == null) {
       setState(() => _offerCapture = true);
     } else {
@@ -407,19 +417,42 @@ class _EmotionClassifyScreenState extends State<EmotionClassifyScreen> {
     }
     setState(() => _captureOpen = true);
     final round = controller.classifyCurrentRound;
-    final page = StudentGameGuard.capture(
-      context,
-      SelfieCaptureScreen(
-        targetEmotion: controller.currentClassifyQuestion.correctAnswer,
-      ),
-    );
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(builder: (_) => page),
-    );
-    if (!mounted) return;
+    final generation = controller.studentAccountGeneration;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (!_saveFailed) {
+      final page = StudentGameGuard.capture(
+        context,
+        SelfieCaptureScreen(
+          targetEmotion: controller.currentClassifyQuestion.correctAnswer,
+        ),
+      );
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute<bool>(builder: (_) => page),
+      );
+    }
+    if (!mounted || generation != controller.studentAccountGeneration) return;
+    if (controller.isClassifyGameComplete) {
+      try {
+        await controller.finishEmotionGame(
+          _sessionStartedAt,
+          args is EmotionAssignmentLaunch ? args : null,
+        );
+      } catch (_) {
+        if (mounted && generation == controller.studentAccountGeneration) {
+          setState(() {
+            _saveFailed = true;
+            _captureOpen = false;
+            _offerCapture = true;
+          });
+        }
+        return;
+      }
+      if (!mounted || generation != controller.studentAccountGeneration) return;
+    }
     setState(() {
       _captureOpen = false;
+      _saveFailed = false;
       _offerCapture = controller.classifyCurrentRound == round;
       if (!_offerCapture) {
         _selectedAnswer = null;

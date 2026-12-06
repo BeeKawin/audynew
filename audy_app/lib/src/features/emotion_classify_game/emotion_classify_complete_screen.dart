@@ -1,11 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/app_routes.dart';
 import '../../core/audy_theme.dart';
 import '../../core/audy_ui.dart';
-import '../../data/models/game_session_model.dart';
+import '../../data/repositories/emotion_session_repository.dart';
 import '../../services/sound_service.dart';
 import '../../state/audy_controller.dart';
 import '../../widgets/point_celebration_dialog.dart';
@@ -15,11 +13,11 @@ class EmotionClassifyCompleteScreen extends StatefulWidget {
   const EmotionClassifyCompleteScreen({
     super.key,
     required this.controller,
-    required this.sessionStartedAt,
+    required this.onPlayAgain,
   });
 
   final AudyController controller;
-  final DateTime sessionStartedAt;
+  final VoidCallback onPlayAgain;
 
   @override
   State<EmotionClassifyCompleteScreen> createState() =>
@@ -29,7 +27,6 @@ class EmotionClassifyCompleteScreen extends StatefulWidget {
 class _EmotionClassifyCompleteScreenState
     extends State<EmotionClassifyCompleteScreen> {
   bool _hasShownCelebration = false;
-  bool _hasRecordedCompletion = false;
 
   int get stars {
     return widget.controller.classifyScore.clamp(0, 3);
@@ -58,7 +55,7 @@ class _EmotionClassifyCompleteScreenState
   @override
   void initState() {
     super.initState();
-    unawaited(_trackCompletionAndAnalytics());
+
     // Play game complete sound
     SoundService.instance.playGameComplete();
     SoundService.instance.playBearCompletionFeedback(
@@ -110,46 +107,6 @@ class _EmotionClassifyCompleteScreenState
     }
   }
 
-  Future<void> _trackCompletionAndAnalytics() async {
-    if (_hasRecordedCompletion) return;
-    _hasRecordedCompletion = true;
-
-    final endedAt = DateTime.now();
-    final durationSeconds = endedAt
-        .difference(widget.sessionStartedAt)
-        .inSeconds
-        .clamp(1, 600)
-        .toInt();
-
-    final controller = widget.controller;
-    final generation = controller.studentAccountGeneration;
-    final classifySession = GameSessionData.fromTimes(
-      gameType: 'emotion_classify',
-      correctActions: widget.controller.classifyScore,
-      totalActions: widget.controller.classifyTotalRounds,
-      starsEarned: stars,
-      sessionStartedAt: widget.sessionStartedAt,
-      sessionEndedAt: endedAt,
-    );
-    final mimicSession = GameSessionData.fromTimes(
-      gameType: 'emotion_mimic',
-      correctActions: widget.controller.mimicScore,
-      totalActions: widget.controller.mimicTotalRounds,
-      starsEarned: widget.controller.mimicScore.clamp(0, 3),
-      sessionStartedAt: widget.sessionStartedAt,
-      sessionEndedAt: endedAt,
-    );
-    await controller.trackClassifyGameCompleted(
-      durationSeconds: durationSeconds,
-    );
-    if (controller.studentAccountGeneration != generation) return;
-    await controller.trackMimicGameCompleted(durationSeconds: durationSeconds);
-    if (controller.studentAccountGeneration != generation) return;
-    await controller.recordAnalyticsSession(classifySession);
-    if (controller.studentAccountGeneration != generation) return;
-    await controller.recordAnalyticsSession(mimicSession);
-  }
-
   @override
   Widget build(BuildContext context) {
     return AudyResponsivePage(
@@ -162,10 +119,12 @@ class _EmotionClassifyCompleteScreenState
                 InkWell(
                   onTap: () {
                     SoundService.instance.playTap();
-                    widget.controller.resetClassifyGame();
                     AppRoutes.navigateAfterGameCompletion(
                       context,
                       widget.controller,
+                      returnToAssignment:
+                          ModalRoute.of(context)?.settings.arguments
+                              is EmotionAssignmentLaunch,
                     );
                   },
                   borderRadius: BorderRadius.circular(AudySpacing.radiusMedium),
@@ -243,8 +202,7 @@ class _EmotionClassifyCompleteScreenState
                   child: ElevatedButton(
                     onPressed: () {
                       SoundService.instance.playTap();
-                      widget.controller.resetClassifyGame();
-                      Navigator.pop(context);
+                      widget.onPlayAgain();
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AudyColors.skyBlue,
@@ -267,10 +225,12 @@ class _EmotionClassifyCompleteScreenState
                   child: ElevatedButton(
                     onPressed: () {
                       SoundService.instance.playTap();
-                      widget.controller.resetClassifyGame();
                       AppRoutes.navigateAfterGameCompletion(
                         context,
                         widget.controller,
+                        returnToAssignment:
+                            ModalRoute.of(context)?.settings.arguments
+                                is EmotionAssignmentLaunch,
                       );
                     },
                     style: ElevatedButton.styleFrom(

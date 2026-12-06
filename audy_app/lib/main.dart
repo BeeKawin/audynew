@@ -33,7 +33,6 @@ import 'src/features/read_pronounce/read_pronounce_controller.dart';
 import 'src/features/remote_control/remote_control_page.dart';
 import 'src/features/road_safety/road_safety_screen.dart';
 import 'src/services/bluetooth_service.dart';
-import 'src/services/emotion_service.dart';
 import 'src/services/sound_service.dart';
 import 'src/state/audy_controller.dart';
 import 'src/features/device/device_connection_page.dart';
@@ -51,7 +50,6 @@ void main() async {
   );
 
   // Initialize services
-  await EmotionService.init();
 
   // Initialize sound service
   try {

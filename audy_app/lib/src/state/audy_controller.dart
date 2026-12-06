@@ -11,6 +11,7 @@ import '../data/models/game_configuration.dart';
 import '../data/models/student_game_options.dart';
 import '../data/models/progress_model.dart';
 import '../data/repositories/storage_repository.dart';
+import '../data/repositories/emotion_session_repository.dart';
 import '../data/database/database.dart';
 import '../data/datasources/local_data_source.dart' show LocalDataSource;
 import '../data/repositories/break_settings_repository.dart';
@@ -317,6 +318,7 @@ class AudyController extends ChangeNotifier {
     } else if (profile.role == 'teacher') {
       await loadTeacherStudents(force: true);
     } else if (profile.role == 'child') {
+      unawaited(syncEmotionPlays());
       await breakSettings.refresh();
       if (_isDisposed || _currentUser?.id != profile.id) return;
       await refreshCloudChildData();
@@ -534,11 +536,16 @@ class AudyController extends ChangeNotifier {
 
   bool get isClassifyGameComplete => classifyCurrentRound > classifyTotalRounds;
 
+  String? _lastEmotionAnswer;
   Future<void> submitClassifyAnswer(String answer) async {
+    _lastEmotionAnswer = answer;
     final isCorrect = answer == currentClassifyQuestion.correctAnswer;
-    classifyFeedback = isCorrect
-        ? 'Great job! $answer is correct.'
-        : 'Nice try. The correct answer is ${currentClassifyQuestion.correctAnswer}.';
+    classifyFeedback = tr(
+      isCorrect ? 'emotion_correct' : 'emotion_answer',
+      params: {
+        'emotion': tr(currentClassifyQuestion.correctAnswer.toLowerCase()),
+      },
+    );
     if (isCorrect) {
       classifyScore += 1;
     }
@@ -563,6 +570,8 @@ class AudyController extends ChangeNotifier {
   }
 
   void startEmotionSession([StudentEmotionOptions? options]) {
+    emotionRounds.clear();
+    _emotionCompletion = null;
     classifyCurrentRound = 1;
     classifyScore = 0;
     classifyQuestionIndex = 0;
@@ -575,9 +584,9 @@ class AudyController extends ChangeNotifier {
     mimicScore = 0;
     _mimicEmotionIndex = 0;
     mimicTotalRounds = classifyTotalRounds;
-    _mimicEmotions = options == null
-        ? _buildShuffledMimicEmotions()
-        : _classifyQuestions.map((question) => question.correctAnswer).toList();
+    _mimicEmotions = _classifyQuestions
+        .map((question) => question.correctAnswer)
+        .toList();
     mimicLastConfidence = 0.0;
   }
 
@@ -611,11 +620,8 @@ class AudyController extends ChangeNotifier {
   static const List<String> _mimicEmotionPool = [
     'Happy',
     'Sad',
-    'Surprised',
-    'Scared',
     'Angry',
-    'Calm',
-    'Disgust',
+    'Scared',
   ];
   late List<String> _mimicEmotions;
 
@@ -666,6 +672,9 @@ class AudyController extends ChangeNotifier {
     }
   }
 
+  final emotionRounds = <Map<String, dynamic>>[];
+  DateTime? _emotionCompletion;
+
   /// Complete one combined emotion round in a single state update.
   ///
   /// Each round consists of classification followed by facial mimicry. Keeping
@@ -674,13 +683,82 @@ class AudyController extends ChangeNotifier {
   void completeEmotionRound({
     required bool isMatch,
     required double confidence,
+    String? outcome,
   }) {
     if (isClassifyGameComplete || isMimicGameComplete) return;
+    emotionRounds.add({
+      'target': currentClassifyQuestion.correctAnswer,
+      'answer': _lastEmotionAnswer,
+      'outcome': outcome ?? (isMatch ? 'match' : 'different'),
+      'confidence': outcome == 'unavailable' ? null : confidence,
+    });
 
     _recordMimicResultState(isMatch: isMatch, confidence: confidence);
     _advanceMimicRoundState();
     _advanceClassifyRoundState();
     notifyListeners();
+  }
+
+  Future<void> syncEmotionPlays() async {
+    final child = currentUser;
+    final repository = storage;
+    if (child?.role != 'child' || repository == null) return;
+    try {
+      await EmotionSessionRepository(repository).sync(child!.id);
+    } catch (_) {
+      debugPrint('Emotion completion is saved locally and pending sync.');
+    }
+  }
+
+  Future<void> finishEmotionGame(
+    DateTime start,
+    EmotionAssignmentLaunch? assignment,
+  ) async {
+    if (_emotionCompletion == start || !isClassifyGameComplete) return;
+    _emotionCompletion = start;
+    final generation = studentAccountGeneration;
+    final child = currentUser?.id ?? '';
+    final rounds = List<Map<String, dynamic>>.of(emotionRounds);
+    final scored = rounds
+        .where((r) => r['outcome'] == 'match' || r['outcome'] == 'different')
+        .length;
+    final session = GameSessionData.fromTimes(
+      gameType: 'emotion',
+      correctActions: classifyScore + mimicScore,
+      totalActions: classifyTotalRounds + scored,
+      starsEarned: classifyScore.clamp(0, 3),
+      sessionStartedAt: start,
+      sessionEndedAt: DateTime.now(),
+    );
+    final repository = storage;
+    if (repository != null) {
+      late final bool saved;
+      try {
+        saved = await EmotionSessionRepository(repository).save(
+          session,
+          child,
+          assignment?.id,
+          rounds,
+          progress: _progressSnapshot(completedGames: 1),
+        );
+      } catch (_) {
+        if (_emotionCompletion == start) _emotionCompletion = null;
+        rethrow;
+      }
+      if (!saved || generation != studentAccountGeneration) return;
+    }
+    gamesPlayed += 1;
+    _trackGameInSession();
+    _updateRewardProgress(
+      RewardCondition.emotionClassify,
+      includeLegacyMimic: true,
+    );
+    assignment?.completed();
+    if (generation != studentAccountGeneration) return;
+    unawaited(syncEmotionPlays());
+    if (!_isDisposed && generation == studentAccountGeneration) {
+      notifyListeners();
+    }
   }
 
   /// Track classify game completion
@@ -894,12 +972,18 @@ class AudyController extends ChangeNotifier {
   }
 
   /// Update reward progress when a game is completed
-  void _updateRewardProgress(RewardCondition completedCondition) {
+  void _updateRewardProgress(
+    RewardCondition completedCondition, {
+    bool includeLegacyMimic = false,
+  }) {
     bool progressUpdated = false;
 
     for (var i = 0; i < userRewards.length; i++) {
       final reward = userRewards[i];
-      if (reward.condition == completedCondition && !reward.isCompleted) {
+      if ((reward.condition == completedCondition ||
+              (includeLegacyMimic &&
+                  reward.condition == RewardCondition.emotionMimic)) &&
+          !reward.isCompleted) {
         final newProgress = reward.currentProgress + 1;
         if (newProgress >= reward.targetCount) {
           // Reward completed!
@@ -1219,6 +1303,7 @@ class AudyController extends ChangeNotifier {
   }
 
   static const Map<String, String> _analyticsFeatureTitles = {
+    'emotion': 'Emotion Game',
     'emotion_classify': 'Emotion Classify',
     'emotion_mimic': 'Emotion Mimicking',
     'minipuzzle': 'MiniPuzzle',
@@ -1534,6 +1619,21 @@ class AudyController extends ChangeNotifier {
     }
   }
 
+  ProgressData _progressSnapshot({int completedGames = 0}) => ProgressData(
+    learningPoints: learningPoints,
+    spentLearningPoints: spentLearningPoints,
+    gamesPlayed: gamesPlayed + completedGames,
+    dayStreak: dayStreak,
+    lastPlayedAt: DateTime.now(),
+    puzzleGamesCompleted: puzzleGamesCompleted,
+    readingExercisesCompleted: readingExercisesCompleted,
+    sortingGamesCompleted: sortingGamesCompleted,
+    emotionsRecognized: emotionsRecognized,
+    chatMessagesSent: chatMessagesSent,
+    sortGameUnlockedLevel: sortGameUnlockedLevel,
+    gamesInCurrentSession: gamesInCurrentSession + completedGames,
+  );
+
   /// Save progress to storage (internal use)
   Future<void> _saveProgress() async {
     if (storage == null) return;
@@ -1541,20 +1641,7 @@ class AudyController extends ChangeNotifier {
     try {
       await storage!.saveProgress(
         // Controller runtime state persisted through ProgressData.
-        ProgressData(
-          learningPoints: learningPoints,
-          spentLearningPoints: spentLearningPoints,
-          gamesPlayed: gamesPlayed,
-          dayStreak: dayStreak,
-          lastPlayedAt: DateTime.now(),
-          puzzleGamesCompleted: puzzleGamesCompleted,
-          readingExercisesCompleted: readingExercisesCompleted,
-          sortingGamesCompleted: sortingGamesCompleted,
-          emotionsRecognized: emotionsRecognized,
-          chatMessagesSent: chatMessagesSent,
-          sortGameUnlockedLevel: sortGameUnlockedLevel,
-          gamesInCurrentSession: gamesInCurrentSession,
-        ),
+        _progressSnapshot(),
       );
     } catch (e) {
       debugPrint('Storage save error: $e');

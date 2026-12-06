@@ -5,28 +5,14 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import 'package:image/image.dart' as img;
-import 'package:path_provider/path_provider.dart';
 
-enum FaceGuidanceStatus {
-  unsupported,
-  noFace,
-  tooFar,
-  notCentered,
-  multipleFaces,
-  ready,
-}
+import 'emotion_service.dart';
 
 class FaceGuidanceResult {
   const FaceGuidanceResult({required this.status, this.faceBox});
 
   final FaceGuidanceStatus status;
   final Rect? faceBox;
-
-  bool get isReady => status == FaceGuidanceStatus.ready && faceBox != null;
-  bool get canRetryCapture =>
-      status != FaceGuidanceStatus.unsupported &&
-      status != FaceGuidanceStatus.ready;
 }
 
 class FaceGuidanceService {
@@ -46,8 +32,6 @@ class FaceGuidanceService {
 
   static const double _minimumFaceRatio = 0.18;
   static const double _centerToleranceRatio = 0.24;
-  static const double _cropPaddingRatio = 0.32;
-  static const int _targetCropWidth = 640;
 
   static const Map<DeviceOrientation, int> _deviceOrientations = {
     DeviceOrientation.portraitUp: 0,
@@ -84,86 +68,20 @@ class FaceGuidanceService {
 
     try {
       final faces = await _faceDetector!.processImage(inputImage);
+      final rotation = inputImage.metadata?.rotation;
+      final sideways =
+          Platform.isAndroid &&
+          (rotation == InputImageRotation.rotation90deg ||
+              rotation == InputImageRotation.rotation270deg);
       return _classifyFaces(
         faces,
-        Size(image.width.toDouble(), image.height.toDouble()),
+        sideways
+            ? Size(image.height.toDouble(), image.width.toDouble())
+            : Size(image.width.toDouble(), image.height.toDouble()),
       );
     } catch (e) {
       debugPrint('FaceGuidanceService: camera face detection skipped - $e');
       return const FaceGuidanceResult(status: FaceGuidanceStatus.unsupported);
-    }
-  }
-
-  Future<FaceGuidanceResult> analyzeImageFile(File imageFile) async {
-    if (!isSupported) {
-      return const FaceGuidanceResult(status: FaceGuidanceStatus.unsupported);
-    }
-
-    try {
-      final decodedImage = await _decodeImageFile(imageFile);
-      if (decodedImage == null) {
-        return const FaceGuidanceResult(status: FaceGuidanceStatus.unsupported);
-      }
-
-      final inputImage = InputImage.fromFile(imageFile);
-      final faces = await _faceDetector!.processImage(inputImage);
-      return _classifyFaces(
-        faces,
-        Size(decodedImage.width.toDouble(), decodedImage.height.toDouble()),
-      );
-    } catch (e) {
-      debugPrint('FaceGuidanceService: file face detection skipped - $e');
-      return const FaceGuidanceResult(status: FaceGuidanceStatus.unsupported);
-    }
-  }
-
-  Future<File?> cropFaceFromFile(File imageFile, Rect faceBox) async {
-    try {
-      final decodedImage = await _decodeImageFile(imageFile);
-      if (decodedImage == null) return null;
-
-      final padding =
-          math.max(faceBox.width, faceBox.height) * _cropPaddingRatio;
-      final left = (faceBox.left - padding).floor().clamp(
-        0,
-        decodedImage.width,
-      );
-      final top = (faceBox.top - padding).floor().clamp(0, decodedImage.height);
-      final right = (faceBox.right + padding).ceil().clamp(
-        0,
-        decodedImage.width,
-      );
-      final bottom = (faceBox.bottom + padding).ceil().clamp(
-        0,
-        decodedImage.height,
-      );
-
-      final cropWidth = right - left;
-      final cropHeight = bottom - top;
-      if (cropWidth <= 0 || cropHeight <= 0) return null;
-
-      final cropped = img.copyCrop(
-        decodedImage,
-        x: left,
-        y: top,
-        width: cropWidth,
-        height: cropHeight,
-      );
-
-      final resized = cropped.width > _targetCropWidth
-          ? img.copyResize(cropped, width: _targetCropWidth)
-          : cropped;
-
-      final tempDir = await getTemporaryDirectory();
-      final croppedFile = File(
-        '${tempDir.path}/emotion_face_${DateTime.now().millisecondsSinceEpoch}.jpg',
-      );
-
-      await croppedFile.writeAsBytes(img.encodeJpg(resized, quality: 92));
-      return croppedFile;
-    } catch (e) {
-      debugPrint('FaceGuidanceService: face crop skipped - $e');
-      return null;
     }
   }
 
@@ -255,13 +173,6 @@ class FaceGuidanceService {
       status: FaceGuidanceStatus.ready,
       faceBox: faceBox,
     );
-  }
-
-  Future<img.Image?> _decodeImageFile(File imageFile) async {
-    final bytes = await imageFile.readAsBytes();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return null;
-    return img.bakeOrientation(decoded);
   }
 
   Future<void> dispose() async {

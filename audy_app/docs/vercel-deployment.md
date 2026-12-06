@@ -77,17 +77,10 @@ with the AUDY API identity, then test `/api/flashcard/health`,
 `/api/emotion/health`, and the chat/TTS endpoints. Models may need a cold start;
 the container liveness check uses `/` rather than loading the emotion model.
 
-For browser emotion inference, set Railway **`EMOTION_MODEL_ENABLED=true`**
-after deploying the updated backend. Its default remains `false` to preserve
-the repository's existing disabled state. This flag enables loading the same
-existing Hugging Face ViT classifier with its image processor and safetensors
-weights; model labels, preprocessing and inference calculations are unchanged.
-Install the Dockerfile's ML dependencies, allow the model download and provide
-adequate server resources. Warm `/api/emotion/health` until it reports
-`available: true` before testing the browser capture flow. Loading errors stay
-unavailable with a friendly message; inspect backend logs and restart after
-correcting download/dependency problems. The web client never downloads the
-native ONNX model, and Android/iOS keep their native classifier.
+Browser emotion recognition runs in a same-origin WASM worker. Serve
+`emotion_runtime/`, `assets/assets/ai/face.onnx`, `assets/assets/ai/expression.onnx`, and `assets/assets/ai/aligned_expression.onnx`
+with the web build. The models load on first use. Camera images remain on the device.
+Apply the unified Emotion Game database migration before releasing assignment tracking.
 
 Set Railway `CORS_ORIGINS` to a comma-separated list of **exact origins**, e.g.
 `https://YOUR-PROJECT.vercel.app,http://localhost:8080`.
@@ -147,8 +140,8 @@ release rebuild removes them.
   navigation remains; a refresh restores authenticated home rather than trying
   to recreate an in-memory game/result argument. No new routing framework.
 - `tool/build_web.sh` bootstraps pinned Flutter on Linux/Vercel, restores the
-  lockfile, compiles the Drift worker, builds JavaScript, removes the native
-  ONNX model from the upload and checks the artifact for debug credentials.
+  lockfile, compiles the Drift worker, builds JavaScript, includes the on-device
+  models in the upload and checks the artifact for debug credentials.
   `tool/build_web.ps1` provides the equivalent public release on Windows.
 - `web/sqlite3.wasm` matches locked sqlite3 3.3.0; its checksum is checked.
   The worker is compiled against the same lockfile, including Drift 2.32.1.
@@ -156,7 +149,7 @@ release rebuild removes them.
 - Browser databases are named per authenticated account. Login waits for its
   own storage initialization, resets the previous account's runtime state,
   and restores cloud lifetime points/games before play. Native `audy_db` and
-  schema version **9** remain unchanged. App appearance settings remain
+  schema version **11** remain unchanged. App appearance settings remain
   device-wide by the earlier approved design.
 - Browser stats use compare-and-swap retries and monotonic lifetime totals;
   a fresh/stale web cache cannot decrease cloud points/games. The existing
@@ -168,11 +161,8 @@ release rebuild removes them.
   restricted storage may be temporary; memory-only or unsafe storage modes
   show a friendly message. Chrome on Android without shared workers/isolation
   needs a single tab; this phase leaves cross-origin isolation headers off.
-- Browser emotion capture reads `XFile` bytes and displays a `MemoryImage`.
-  The browser explicitly captures a photo and calls `EmotionService`'s API
-  implementation. Native File/ONNX/ML Kit preprocessing and automatic face
-  guidance remain in place. Browsers require camera permission and HTTPS
-  (localhost is allowed). Actual classification depends on the backend.
+- Browser emotion capture waits for one centered face and displays the captured
+  image from memory. Camera permission and HTTPS (or localhost) are required.
 - Browser sound uses the existing audioplayers dependency, loads on demand,
   and begins after a pointer gesture; native SoLoud loading remains unchanged.
   Speech capability/permission failures do not block startup. Social Chat
@@ -188,7 +178,7 @@ release rebuild removes them.
   still apply only to Caretaker previews; the separately approved break
   threshold still applies to Student gameplay.
 - AUDY web metadata and launcher icons reuse the existing app icon. The web
-  upload excludes the native ONNX model. Other large media load as requested;
+  upload includes the face detector and expression classifier. Other large media load as requested;
   no offline PWA/service-worker cache is introduced.
 
 ## Verification and production checks
@@ -205,10 +195,9 @@ Automated/unit results and final browser observations are recorded in
 3. Use staging/test children for actual saves and completed games. Check local
    persistence after refresh, separate accounts, points/rewards/history,
    break thresholds, stale progress sync and interrupted network requests.
-4. Test camera allow/deny/retry with the real HTTPS API, microphone allow/deny,
+4. Test camera allow/deny/retry and verify that no camera bytes leave the browser, microphone allow/deny,
    text chat, TTS/audio after a gesture, on-screen game controls and supported
-   physical BLE. An unavailable backend or disabled emotion model cannot pass
-   the corresponding AI gate.
+   physical BLE. Check that the same-origin worker and all three model assets load.
 5. Exercise phone/tablet/desktop sizes in Chrome/Edge and the supported target
    versions of Safari/Firefox. Their speech/Bluetooth capabilities differ.
 6. Keep running Android/iOS checks from the same repository. Android builds on

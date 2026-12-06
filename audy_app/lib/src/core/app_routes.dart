@@ -45,8 +45,9 @@ final class AppRoutes {
   /// Otherwise, pops back to the games hub.
   static Future<void> navigateAfterGameCompletion(
     BuildContext context,
-    AudyController controller,
-  ) async {
+    AudyController controller, {
+    bool returnToAssignment = false,
+  }) async {
     final navigator = Navigator.of(context);
     if (!_pendingBreakChecks.add(navigator)) return;
     try {
@@ -57,7 +58,10 @@ final class AppRoutes {
         navigator.pushNamed(meltdown);
       } else {
         navigator.popUntil(
-          (route) => route.settings.name == games || route.isFirst,
+          (route) =>
+              (returnToAssignment && route.settings.name == assignments) ||
+              route.settings.name == games ||
+              route.isFirst,
         );
       }
     } finally {
