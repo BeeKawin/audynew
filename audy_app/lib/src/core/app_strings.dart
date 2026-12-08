@@ -328,8 +328,10 @@ class AppStrings {
     'open_app_controls': {'en': 'Open app controls', 'th': 'เปิดหน้าควบคุมแอป'},
     'control_page_title': {'en': 'App Controls', 'th': 'ปุ่มควบคุมแอป'},
     'control_page_instruction': {
-      'en': 'Tap a button to help players on other devices.',
-      'th': 'แตะปุ่มเพื่อช่วยผู้เล่นบนอุปกรณ์อื่น',
+      'en':
+          'Open App Controls on the student device. Enter its code here, then open the game on that device.',
+      'th':
+          'เปิดหน้าควบคุมแอปบนเครื่องนักเรียน ใส่รหัสของเครื่องนั้นที่นี่ แล้วเปิดเกมบนเครื่องนักเรียน',
     },
     'control_robot_section': {
       'en': 'Robot controls',
@@ -350,12 +352,34 @@ class AppStrings {
       'en': 'Incorrect Mimic Emotion',
       'th': 'เลียนแบบอารมณ์ไม่ถูกต้อง',
     },
+    'control_device_code': {
+      'en': 'This device’s code: {code}',
+      'th': 'รหัสเครื่องนี้: {code}',
+    },
+    'control_code_unavailable': {'en': 'Unavailable. Check your sign-in and connection.', 'th': 'ยังไม่มีรหัส ตรวจสอบการเข้าสู่ระบบและการเชื่อมต่อ'},
+    'control_target_code': {
+      'en': '4-digit student device code',
+      'th': 'รหัสเครื่องนักเรียน 4 หลัก',
+    },
+    'emotion_manual_reading': {
+      'en': 'Selected in App Controls',
+      'th': 'เลือกจากหน้าควบคุมแอป',
+    },
+    'emotion_manual_match': {
+      'en': 'Manually approved',
+      'th': 'ยืนยันว่าถูกต้องโดยผู้ควบคุม',
+    },
+    'emotion_manual_different': {
+      'en': 'Marked different',
+      'th': 'ผู้ควบคุมระบุว่าต่างกัน',
+    },
     'control_ready': {'en': 'Ready to send a control.', 'th': 'พร้อมส่งคำสั่ง'},
     'control_sending': {'en': 'Sending…', 'th': 'กำลังส่ง…'},
-    'control_sent': {'en': 'Sent: {action}', 'th': 'ส่งแล้ว: {action}'},
+    'control_sent': {'en': 'Received: {action}', 'th': 'ได้รับแล้ว: {action}'},
     'control_send_failed': {
-      'en': 'Could not send. Check the connection and try again.',
-      'th': 'ส่งไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+      'en':
+          'No confirmation. Check the device code, connection and game screen.',
+      'th': 'ยังไม่ได้รับการยืนยัน ตรวจสอบรหัสเครื่อง การเชื่อมต่อ และหน้าเกม',
     },
     'remote_mimic_waiting': {
       'en': 'Waiting for a mimic control',

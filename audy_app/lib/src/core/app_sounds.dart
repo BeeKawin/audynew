@@ -3,6 +3,8 @@
 class AppSounds {
   const AppSounds._();
 
+  static const String welcome = 'assets/sounds/Welcome.mp3';
+
   // Game feedback sounds
   static const String correct = 'assets/sounds/correct.mp3';
   static const String wrong = 'assets/sounds/wrong.mp3';
@@ -49,6 +51,7 @@ class AppSounds {
 
   /// All sounds that should be preloaded at app start
   static const List<String> allSounds = [
+    welcome,
     correct,
     wrong,
     tap,

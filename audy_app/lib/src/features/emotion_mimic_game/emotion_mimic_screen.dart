@@ -46,15 +46,18 @@ class _EmotionMimicScreenState extends State<EmotionMimicScreen> {
       RemoteControlAction.incorrectMimic => false,
       _ => null,
     };
-    if (isCorrect == null) return;
+    if (isCorrect == null && event.action.expression == null) return;
 
     final controller = AudyScope.of(context);
-    final emotion = selectMimicEmotion(
-      correctEmotion: controller.currentMimicTarget,
-      isCorrect: isCorrect,
-      availableEmotions: controller.mimicEmotionPool,
-    );
+    final emotion =
+        event.action.expression ??
+        selectMimicEmotion(
+          correctEmotion: controller.currentMimicTarget,
+          isCorrect: isCorrect!,
+          availableEmotions: controller.mimicEmotionPool,
+        );
     setState(() => _remoteEmotion = emotion);
+    event.confirm?.call();
   }
 
   void _triggerVirtualInput(String channel, int value) {

@@ -14,12 +14,22 @@ class MimicResultScreen extends StatefulWidget {
     required this.expectedEmotion,
     required this.detectedEmotion,
     required this.confidence,
-  });
+  }) : manualMatch = null;
+  const MimicResultScreen.manual({
+    super.key,
+    required this.expectedEmotion,
+    required String? selectedEmotion,
+    required bool isMatch,
+  }) : manualMatch = isMatch,
+       detectedEmotion = selectedEmotion,
+       capturedImage = null,
+       confidence = null;
 
-  final ImageProvider capturedImage;
+  final bool? manualMatch;
+  final ImageProvider? capturedImage;
   final String expectedEmotion;
   final String? detectedEmotion;
-  final double confidence;
+  final double? confidence;
 
   @override
   State<MimicResultScreen> createState() => _MimicResultScreenState();
@@ -29,8 +39,9 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
   bool _isContinuing = false;
 
   bool get isMatch {
-    return widget.detectedEmotion?.toLowerCase() ==
-        widget.expectedEmotion.toLowerCase();
+    return widget.manualMatch ??
+        (widget.detectedEmotion?.toLowerCase() ==
+            widget.expectedEmotion.toLowerCase());
   }
 
   @override
@@ -39,7 +50,7 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
     // Play correct/wrong sound based on result
     if (isMatch) {
       SoundService.instance.playCorrect();
-    } else if (widget.detectedEmotion != null) {
+    } else if (widget.manualMatch == false || widget.detectedEmotion != null) {
       SoundService.instance.playWrong();
     }
   }
@@ -68,7 +79,12 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
     controller.completeEmotionRound(
       isMatch: isMatch,
       confidence: widget.confidence,
-      outcome: widget.detectedEmotion == null
+      manualExpression: widget.manualMatch == true
+          ? widget.detectedEmotion
+          : null,
+      outcome: widget.manualMatch != null
+          ? (isMatch ? 'manual_match' : 'manual_different')
+          : widget.detectedEmotion == null
           ? 'uncertain'
           : isMatch
           ? 'match'
@@ -135,25 +151,26 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
                         ],
                       ),
                       const SizedBox(height: AudySpacing.elementGap),
-                      Container(
-                        width: 200,
-                        height: 200,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            AudySpacing.radiusXLarge,
+                      if (widget.capturedImage != null)
+                        Container(
+                          width: 200,
+                          height: 200,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              AudySpacing.radiusXLarge,
+                            ),
+                            boxShadow: AudyShadows.cardShadow,
                           ),
-                          boxShadow: AudyShadows.cardShadow,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              AudySpacing.radiusXLarge,
+                            ),
+                            child: Image(
+                              image: widget.capturedImage!,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AudySpacing.radiusXLarge,
-                          ),
-                          child: Image(
-                            image: widget.capturedImage,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
                       const SizedBox(height: AudySpacing.sectionGap),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -173,19 +190,31 @@ class _MimicResultScreenState extends State<MimicResultScreen> {
                               label: tr('emotion_target'),
                               emotion: widget.expectedEmotion,
                             ),
-                            const SizedBox(height: AudySpacing.elementGap),
-                            _EmotionRow(
-                              label: tr('emotion_reading'),
-                              emotion: widget.detectedEmotion ?? 'uncertain',
-                            ),
+                            if (widget.manualMatch == false)
+                              Text(tr('emotion_manual_different'))
+                            else ...[
+                              const SizedBox(height: AudySpacing.elementGap),
+                              _EmotionRow(
+                                label: tr(
+                                  widget.manualMatch == null
+                                      ? 'emotion_reading'
+                                      : 'emotion_manual_reading',
+                                ),
+                                emotion: widget.detectedEmotion ?? 'uncertain',
+                              ),
+                            ],
                           ],
                         ),
                       ),
                       const SizedBox(height: AudySpacing.sectionGap),
                       _FeedbackSection(
                         isMatch: isMatch,
-                        expectedEmotion: widget.expectedEmotion,
-                        uncertain: widget.detectedEmotion == null,
+                        expectedEmotion: widget.manualMatch == true
+                            ? widget.detectedEmotion!
+                            : widget.expectedEmotion,
+                        uncertain:
+                            widget.manualMatch == null &&
+                            widget.detectedEmotion == null,
                       ),
                     ],
                   ),

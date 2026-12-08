@@ -1,16 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 
 import 'package:audy_app/src/services/bluetooth_service.dart';
 import 'package:audy_app/src/services/interactive_input_service.dart';
 import 'package:audy_app/src/services/realtime_control_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  test('pairing codes use exactly four digits and preserve leading zeros', () {
+    for (final code in ['0000', '0042', '9999']) {
+      expect(RealtimeControlService.validCode(code), isTrue);
+    }
+    for (final code in ['123', '12345', '12-A', 'ABCD', '12 3']) {
+      expect(RealtimeControlService.validCode(code), isFalse);
+    }
+  });
+
   group('RealtimeControlEvent', () {
     test('round-trips every action', () {
       for (final action in RemoteControlAction.values) {
@@ -53,47 +61,140 @@ void main() {
     });
   });
 
-  test('sends the original channel, event and action over HTTP', () async {
-    final requests = <http.Request>[];
-    final client = SupabaseClient(
-      'https://example.supabase.co',
-      'test-key',
-      httpClient: MockClient((request) async {
-        requests.add(request);
-        return http.Response('', 202);
-      }),
-    );
-    addTearDown(client.dispose);
-    final service = RealtimeControlService(client: client);
-
-    for (final action in RemoteControlAction.values) {
-      await service.send(action);
-      final body = jsonDecode(requests.last.body) as Map<String, dynamic>;
-      final message = (body['messages'] as List).single as Map;
-      expect(message['topic'], 'audy-interactive-controls-v1');
-      expect(message['event'], 'control');
-      expect(message['private'], false);
-      final event = RealtimeControlEvent.fromJson(
-        Map<String, dynamic>.from(message['payload'] as Map),
+  test(
+    'paired clients exchange a command and screen receipt; another device stays idle',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final topics = <WebSocket, Set<String>>{};
+      final sockets = <WebSocket>[];
+      final receiversJoined = Completer<void>();
+      var arrivals = 0;
+      final handles = <String, String>{};
+      server.listen((request) async {
+        if (WebSocketTransformer.isUpgradeRequest(request)) {
+          final socket = await WebSocketTransformer.upgrade(request);
+          sockets.add(socket);
+          final subscriptions = topics[socket] = {};
+          socket.listen((raw) {
+            final message = jsonDecode(raw as String) as Map;
+            if (message['event'] == 'phx_join') {
+              subscriptions.add(message['topic'] as String);
+              arrivals++;
+            } else if (message['event'] == 'phx_leave') {
+              subscriptions.remove(message['topic']);
+              return; // The client closes the socket immediately after leaving.
+            }
+            if (socket.readyState != WebSocket.open) return;
+            socket.add(
+              jsonEncode({
+                ...message,
+                'event': 'phx_reply',
+                'payload': {'status': 'ok', 'response': {}},
+              }),
+            );
+            if (arrivals >= 2 && !receiversJoined.isCompleted) {
+              receiversJoined.complete();
+            }
+          }, onDone: () => topics.remove(socket));
+          return;
+        }
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        if (request.uri.path.contains('/rpc/')) {
+          final String? value;
+          if (request.uri.path.endsWith('/reserve_control_code')) {
+            final handle = body['device_handle'] as String;
+            value = handles.putIfAbsent(
+              handle,
+              () => (42 + handles.length).toString().padLeft(4, '0'),
+            );
+          } else {
+            value = handles.entries
+                .where((e) => e.value == body['device_code'])
+                .firstOrNull
+                ?.key;
+          }
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode(value));
+          await request.response.close();
+          return;
+        }
+        for (final m in body['messages'] as List) {
+          final topic = 'realtime:${m['topic']}';
+          for (final peer in topics.entries.where(
+            (p) => p.value.contains(topic),
+          )) {
+            final frame = jsonEncode({
+              'topic': topic,
+              'event': 'broadcast',
+              'ref': null,
+              'payload': {
+                'type': 'broadcast',
+                'event': m['event'],
+                'payload': m['payload'],
+              },
+            });
+            peer.key.add(frame);
+            if (m['event'] == 'control') {
+              peer.key.add(frame); // Duplicate delivery.
+            }
+          }
+        }
+        request.response.statusCode = 202;
+        await request.response.close();
+      });
+      final clients = List.generate(
+        3,
+        (_) => SupabaseClient('http://127.0.0.1:${server.port}', 'test-key'),
       );
-      expect(event?.action, action);
-    }
-    expect(requests, hasLength(8));
-    expect(client.getChannels(), hasLength(1));
-  });
-
-  test('propagates broadcast failure to the controls page', () async {
-    final client = SupabaseClient(
-      'https://example.supabase.co',
-      'test-key',
-      httpClient: MockClient((_) async => http.Response('{}', 503)),
-    );
-    addTearDown(client.dispose);
-    await expectLater(
-      RealtimeControlService(client: client).send(RemoteControlAction.nose),
-      throwsException,
-    );
-  });
+      final services = clients
+          .map((c) => RealtimeControlService(client: c))
+          .toList();
+      addTearDown(() async {
+        for (final service in services) {
+          await service.dispose();
+        }
+        for (final client in clients) {
+          await client.dispose();
+        }
+        for (final socket in sockets) {
+          await socket.close();
+        }
+        await server.close(force: true);
+      });
+      final target = await services[1].deviceCode();
+      expect(target, '0042');
+      expect(await services[1].deviceCode(), target);
+      expect(await services[2].deviceCode(), isNot(target));
+      final handled = <RemoteControlAction>[];
+      final others = <RealtimeControlEvent>[];
+      services[1].events.listen((event) {
+        handled.add(event.action);
+        if (event.action != RemoteControlAction.nose) event.confirm?.call();
+      });
+      services[2].events.listen(others.add);
+      await receiversJoined.future.timeout(const Duration(seconds: 4));
+      for (final action in [
+        RemoteControlAction.mimicHappy,
+        RemoteControlAction.mimicSad,
+        RemoteControlAction.mimicAngry,
+        RemoteControlAction.mimicScared,
+        RemoteControlAction.incorrectMimic,
+      ]) {
+        await services.first.send(action, target: target);
+        expect(handled.last, action);
+      }
+      expect(handled, hasLength(5));
+      expect(others, isEmpty);
+      await expectLater(
+        services.first.send(RemoteControlAction.nose, target: target),
+        throwsA(isA<TimeoutException>()),
+      );
+      await expectLater(
+        services[1].send(RemoteControlAction.nose, target: target),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('keeps BLE and remote inputs after rapid screen changes', () async {
     final bluetooth = StreamController<AudyBleMessage>.broadcast();

@@ -629,7 +629,7 @@ class AudyController extends ChangeNotifier {
   int mimicTotalRounds = 3;
   int mimicScore = 0;
   int _mimicEmotionIndex = 0;
-  double mimicLastConfidence = 0.0;
+  double? mimicLastConfidence = 0.0;
 
   String get currentMimicTarget => _mimicEmotions[_mimicEmotionIndex];
   List<String> get mimicEmotionPool => List.unmodifiable(_mimicEmotionPool);
@@ -664,7 +664,7 @@ class AudyController extends ChangeNotifier {
 
   void _recordMimicResultState({
     required bool isMatch,
-    required double confidence,
+    required double? confidence,
   }) {
     mimicLastConfidence = confidence;
     if (isMatch) {
@@ -682,13 +682,15 @@ class AudyController extends ChangeNotifier {
   /// has already completed.
   void completeEmotionRound({
     required bool isMatch,
-    required double confidence,
+    required double? confidence,
+    String? manualExpression,
     String? outcome,
   }) {
     if (isClassifyGameComplete || isMimicGameComplete) return;
     emotionRounds.add({
       'target': currentClassifyQuestion.correctAnswer,
       'answer': _lastEmotionAnswer,
+      'manual_expression': ?manualExpression,
       'outcome': outcome ?? (isMatch ? 'match' : 'different'),
       'confidence': outcome == 'unavailable' ? null : confidence,
     });
@@ -720,7 +722,14 @@ class AudyController extends ChangeNotifier {
     final child = currentUser?.id ?? '';
     final rounds = List<Map<String, dynamic>>.of(emotionRounds);
     final scored = rounds
-        .where((r) => r['outcome'] == 'match' || r['outcome'] == 'different')
+        .where(
+          (r) => const {
+            'match',
+            'different',
+            'manual_match',
+            'manual_different',
+          }.contains(r['outcome']),
+        )
         .length;
     final session = GameSessionData.fromTimes(
       gameType: 'emotion',

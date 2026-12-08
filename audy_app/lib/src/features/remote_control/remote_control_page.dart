@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/audy_theme.dart';
 import '../../core/audy_ui.dart';
@@ -26,9 +29,46 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
   RemoteControlAction? _sendingAction;
   RemoteControlAction? _lastSentAction;
   bool _sendFailed = false;
+  String _target = '';
+  String? _deviceCode = '…';
+  Timer? _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sendControl == null) {
+      _refreshCode();
+      _refresh = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => _refreshCode(),
+      );
+    }
+  }
+
+  Future<void> _refreshCode() async {
+    try {
+      final code = await RealtimeControlService.instance.deviceCode();
+      if (mounted && code != _deviceCode) setState(() => _deviceCode = code);
+    } catch (_) {
+      if (mounted && _deviceCode != null) setState(() => _deviceCode = null);
+    }
+  }
+
+  bool get _canSend =>
+      widget.sendControl != null ||
+      (RealtimeControlService.validCode(_target) && _target != _deviceCode);
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    if (widget.sendControl == null) {
+      unawaited(RealtimeControlService.instance.unpair());
+    }
+    super.dispose();
+  }
 
   Future<void> _send(RemoteControlAction action) async {
-    if (_sendingAction != null) return;
+    if (_sendingAction != null || !_canSend) return;
 
     (widget.playTap ?? SoundService.instance.playTap)();
     setState(() {
@@ -37,9 +77,12 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
     });
 
     try {
-      await (widget.sendControl ?? RealtimeControlService.instance.send)(
-        action,
-      );
+      final send = widget.sendControl;
+      if (send != null) {
+        await send(action);
+      } else {
+        await RealtimeControlService.instance.send(action, target: _target);
+      }
       if (!mounted) return;
       setState(() {
         _lastSentAction = action;
@@ -69,6 +112,7 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
       RemoteControlAction.tummy => 'control_tummy',
       RemoteControlAction.correctMimic => 'control_correct_mimic',
       RemoteControlAction.incorrectMimic => 'control_incorrect_mimic',
+      _ => action.expression!.toLowerCase(),
     });
   }
 
@@ -109,11 +153,26 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
           ),
         ];
         final mimicActions = [
-          _ControlOption(
-            action: RemoteControlAction.correctMimic,
-            icon: Icons.sentiment_very_satisfied_rounded,
-            color: AudyColors.success,
-          ),
+          for (final (action, icon) in const [
+            (
+              RemoteControlAction.mimicHappy,
+              Icons.sentiment_very_satisfied_rounded,
+            ),
+            (
+              RemoteControlAction.mimicSad,
+              Icons.sentiment_dissatisfied_rounded,
+            ),
+            (
+              RemoteControlAction.mimicAngry,
+              Icons.sentiment_very_dissatisfied_rounded,
+            ),
+            (RemoteControlAction.mimicScared, Icons.sentiment_neutral_rounded),
+          ])
+            _ControlOption(
+              action: action,
+              icon: icon,
+              color: AudyColors.success,
+            ),
           _ControlOption(
             action: RemoteControlAction.incorrectMimic,
             icon: Icons.sentiment_dissatisfied_rounded,
@@ -146,6 +205,36 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
               _tr(context, 'control_page_instruction'),
               style: AudyTypography.bodyMedium,
             ),
+            if (widget.sendControl == null) ...[
+              SelectableText(
+                _tr(
+                  context,
+                  'control_device_code',
+                  params: {
+                    'code':
+                        _deviceCode ?? _tr(context, 'control_code_unavailable'),
+                  },
+                ),
+              ),
+              TextField(
+                enabled: _sendingAction == null,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                decoration: InputDecoration(
+                  labelText: _tr(context, 'control_target_code'),
+                ),
+                onChanged: (value) => setState(() {
+                  _target = RealtimeControlService.normalize(value);
+                  _lastSentAction = null;
+                  _sendFailed = false;
+                }),
+              ),
+            ],
             SizedBox(height: adaptive.space(24)),
             _ControlSection(
               adaptive: adaptive,
@@ -153,7 +242,7 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
               options: robotActions,
               sendingAction: _sendingAction,
               labelFor: (action) => _labelFor(context, action),
-              onPressed: _send,
+              onPressed: _canSend ? _send : null,
             ),
             SizedBox(height: adaptive.space(24)),
             _ControlSection(
@@ -162,7 +251,7 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
               options: mimicActions,
               sendingAction: _sendingAction,
               labelFor: (action) => _labelFor(context, action),
-              onPressed: _send,
+              onPressed: _canSend ? _send : null,
             ),
             SizedBox(height: adaptive.space(20)),
             Semantics(
@@ -226,7 +315,7 @@ class _ControlSection extends StatelessWidget {
   final List<_ControlOption> options;
   final RemoteControlAction? sendingAction;
   final String Function(RemoteControlAction action) labelFor;
-  final ValueChanged<RemoteControlAction> onPressed;
+  final ValueChanged<RemoteControlAction>? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -248,8 +337,8 @@ class _ControlSection extends StatelessWidget {
                   icon: option.icon,
                   color: option.color,
                   isSending: sendingAction == option.action,
-                  onPressed: sendingAction == null
-                      ? () => onPressed(option.action)
+                  onPressed: sendingAction == null && onPressed != null
+                      ? () => onPressed!(option.action)
                       : null,
                 ),
               )

@@ -33,8 +33,7 @@ class InteractiveInputService {
       RemoteControlAction.leftArm => ('force', 1),
       RemoteControlAction.rightArm => ('force', 2),
       RemoteControlAction.tummy => ('tummy', 1),
-      RemoteControlAction.correctMimic ||
-      RemoteControlAction.incorrectMimic => null,
+      _ => null,
     };
     if (input == null) return null;
 
@@ -54,7 +53,10 @@ class InteractiveInputService {
           event,
         ) {
           final message = messageFor(event);
-          if (message != null) _incomingController.add(message);
+          if (message != null) {
+            _incomingController.add(message);
+            event.confirm?.call();
+          }
         });
   }
 

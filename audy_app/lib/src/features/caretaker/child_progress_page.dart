@@ -220,6 +220,9 @@ class _ChildProgressDetailsState extends State<ChildProgressDetails> {
       final outcome = switch (round['outcome']) {
         'match' => ct(context, 'Match', 'ตรงกัน'),
         'different' => ct(context, 'Different', 'ต่างกัน'),
+        'manual_match' =>
+          '${controller.tr('emotion_manual_match')} · ${controller.tr(round['manual_expression'].toString().toLowerCase())}',
+        'manual_different' => controller.tr('emotion_manual_different'),
         'uncertain' => controller.tr('uncertain'),
         _ => ct(context, 'Skipped', 'ข้าม'),
       };

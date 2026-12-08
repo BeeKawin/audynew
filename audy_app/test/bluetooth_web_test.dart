@@ -45,10 +45,22 @@ void main() {
       expect(device.isConnected, isFalse);
       expect((bear['subscriptionCount'] as JSNumber).toDartInt, 0);
       expect(readySubscriptionCounts, isEmpty);
+      expect((bear['poseWrites'] as JSString).toDart, 'arms:0,emotion:0');
 
       bear['failChannel'] = ''.toJS;
       await service.connect(device);
       expect(readySubscriptionCounts, [4]);
+      // A write on the independent LED channel waits for the greeting writes.
+      await service.setLed(0);
+      final welcome = (bear['poseWrites'] as JSString).toDart;
+      expect(welcome, endsWith('arms:0,emotion:0,arms:3,emotion:2'));
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect((bear['poseWrites'] as JSString).toDart, welcome);
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(
+        (bear['poseWrites'] as JSString).toDart,
+        '$welcome,arms:0,emotion:0',
+      );
       await service.setArms(3);
       expect((bear['lastWrite'] as JSString).toDart, 'arms:3');
 
@@ -85,9 +97,20 @@ void main() {
       bear.callMethod('emit'.toJS, 'ears'.toJS, 2.toJS);
       await Future<void>.delayed(Duration.zero);
       expect(messages, ['ears:1']);
+      await service.setEmotion(1);
+      final gamePose = (bear['poseWrites'] as JSString).toDart;
+      expect(gamePose, endsWith('arms:3,emotion:2,emotion:1'));
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      expect((bear['poseWrites'] as JSString).toDart, '$gamePose,arms:0');
+
+      await service.connect(device);
+      await service.setLed(0);
+      final beforeDisconnect = (bear['poseWrites'] as JSString).toDart;
       await service.disconnect();
       expect(service.isConnected, isFalse);
       expect((bear['subscriptionCount'] as JSNumber).toDartInt, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      expect((bear['poseWrites'] as JSString).toDart, beforeDisconnect);
     },
     timeout: const Timeout(Duration(seconds: 12)),
   );
@@ -127,9 +150,11 @@ void _installFakeBear() {
       const service = { uuid: '${BluetoothUuids.audyService.str128}', device };
       const started = new Set();
       const chars = new Map();
+      const poseWrites = [];
       const bear = globalThis.audyBleTestBear = {
         failChannel: '',
         lastWrite: '',
+        get poseWrites() { return poseWrites.join(','); },
         get subscriptionCount() { return started.size; },
         emit(channel, value) {
           if (!started.has(channel)) throw new Error('Sensor is not subscribed');
@@ -167,6 +192,7 @@ void _installFakeBear() {
           },
           async writeValueWithResponse(bytes) {
             bear.lastWrite = channel + ':' + new TextDecoder().decode(bytes);
+            if (channel === 'arms' || channel === 'emotion') poseWrites.push(bear.lastWrite);
           },
         }));
       }

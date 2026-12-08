@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:audy_app/src/features/emotion_mimic_game/selfie_capture_screen.dart';
+import 'package:audy_app/src/features/emotion_mimic_game/mimic_result_screen.dart';
+import 'package:audy_app/src/services/realtime_control_service.dart';
 import 'package:audy_app/src/state/audy_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/native.dart';
@@ -48,6 +53,82 @@ void main() {
           null,
         );
   });
+
+  testWidgets(
+    'manual approval opens one result without a camera and preserves the original question',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 1450);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final inputs = StreamController<RealtimeControlEvent>.broadcast();
+      final controller = AudyController()..startEmotionSession();
+      final target = controller.currentClassifyQuestion.correctAnswer;
+      final action = target == 'Sad'
+          ? RemoteControlAction.mimicHappy
+          : RemoteControlAction.mimicSad;
+      await controller.submitClassifyAnswer(target);
+      await tester.pumpWidget(
+        AudyScope(
+          controller: controller,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SelfieCaptureScreen(
+                      targetEmotion: target,
+                      controlEvents: inputs.stream,
+                    ),
+                  ),
+                ),
+                child: const Text('Open camera'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open camera'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      var confirmed = 0;
+      final event = RealtimeControlEvent(
+        id: 'one',
+        action: action,
+        sentAt: DateTime.now(),
+        confirm: () => confirmed++,
+      );
+      inputs.add(event);
+      inputs.add(event);
+      await tester.pumpAndSettle();
+      expect(confirmed, 1);
+      final result = tester.widget<MimicResultScreen>(
+        find.byType(MimicResultScreen),
+      );
+      expect(result.manualMatch, true);
+      expect(result.capturedImage, isNull);
+      expect(result.confidence, isNull);
+      expect(result.detectedEmotion, action.expression);
+      expect(result.expectedEmotion, target);
+      expect(controller.emotionRounds, isEmpty);
+      await tester.tap(
+        find.widgetWithText(ElevatedButton, controller.tr('continue')),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.emotionRounds.single, {
+        'target': target,
+        'answer': target,
+        'outcome': 'manual_match',
+        'confidence': null,
+        'manual_expression': action.expression,
+      });
+      expect(controller.mimicScore, 1);
+      await tester.pumpWidget(const SizedBox());
+      await inputs.close();
+      controller.dispose();
+    },
+  );
 
   test('completing an emotion round advances both games together', () {
     final controller = AudyController();

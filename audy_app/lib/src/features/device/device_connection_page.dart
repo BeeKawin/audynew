@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_sounds.dart';
 import '../../core/audy_theme.dart';
 import '../../core/audy_ui.dart';
 import '../../core/bluetooth_uuids.dart';
@@ -142,6 +143,7 @@ class _DeviceConnectionPageState extends State<DeviceConnectionPage> {
       });
 
       await _bluetooth.connect(device);
+      if (_bluetooth.isConnected) SoundService.instance.play(AppSounds.welcome);
 
       if (!mounted) return;
 
@@ -295,6 +297,13 @@ class _DeviceConnectionPageState extends State<DeviceConnectionPage> {
         return ValueListenableBuilder<bool>(
           valueListenable: _bluetooth.connectionNotifier,
           builder: (context, isConnected, _) {
+            final connectedLabel = () {
+              final platformName = _bluetooth.deviceName;
+              if (platformName != null && platformName.isNotEmpty) {
+                return platformName;
+              }
+              return BluetoothUuids.deviceNames.join(', ');
+            }();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -354,7 +363,7 @@ class _DeviceConnectionPageState extends State<DeviceConnectionPage> {
                           _tr(
                             context,
                             'device_format',
-                            params: {'device': BluetoothUuids.deviceName},
+                            params: {'device': connectedLabel},
                           ),
                           style: TextStyle(
                             fontSize: adaptive.space(14),

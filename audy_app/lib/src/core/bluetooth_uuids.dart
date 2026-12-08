@@ -6,7 +6,11 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 class BluetoothUuids {
   BluetoothUuids._();
   // Device name
-  static const String deviceName = "AUDY#ABC1";
+  static const List<String> deviceNames = [
+    "AUDY#ABC1",
+    "AUDY#ABC2",
+    "AUDY#ABC3",
+  ];
   // Service UUID
   static final Guid audyService = Guid('6755e7e6-3c34-43cf-bc4f-28f38656eca3');
 

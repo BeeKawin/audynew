@@ -11,6 +11,7 @@ import '../../services/bluetooth_service.dart';
 import '../../services/emotion_service.dart';
 import '../../services/face_guidance_service.dart';
 import '../../services/interactive_input_service.dart';
+import '../../services/realtime_control_service.dart';
 import '../../services/sound_service.dart';
 import '../../state/audy_controller.dart';
 import '../../widgets/robot_panel_layout.dart';
@@ -19,9 +20,14 @@ import '../../widgets/virtual_robot_panel.dart';
 import 'mimic_result_screen.dart';
 
 class SelfieCaptureScreen extends StatefulWidget {
-  const SelfieCaptureScreen({super.key, required this.targetEmotion});
+  const SelfieCaptureScreen({
+    super.key,
+    required this.targetEmotion,
+    this.controlEvents,
+  });
 
   final String targetEmotion;
+  final Stream<RealtimeControlEvent>? controlEvents;
 
   @override
   State<SelfieCaptureScreen> createState() => _SelfieCaptureScreenState();
@@ -39,6 +45,9 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
     status: FaceGuidanceStatus.unsupported,
   );
   DateTime _lastFaceAnalysis = DateTime.fromMillisecondsSinceEpoch(0);
+  StreamSubscription<RealtimeControlEvent>? _mimicControls;
+  int _captureGeneration = 0;
+  bool _manualResultOpen = false;
   bool _isCameraReady = false;
   bool _isAnalyzingFrame = false;
   bool _isProcessing = false;
@@ -50,7 +59,55 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
     _bleInputSub = InteractiveInputService.instance.incomingMessages.listen(
       _handleBleInput,
     );
+    _mimicControls =
+        (widget.controlEvents ?? RealtimeControlService.instance.events).listen(
+          _handleMimic,
+        );
     _initCamera();
+  }
+
+  Future<void> _handleMimic(RealtimeControlEvent event) async {
+    if (!_current || _manualResultOpen) return;
+    final action = event.action;
+    final approved = action.expression;
+    if (approved == null &&
+        action != RemoteControlAction.incorrectMimic &&
+        action != RemoteControlAction.correctMimic) {
+      return;
+    }
+    final isMatch = action != RemoteControlAction.incorrectMimic;
+    _captureGeneration++;
+    _manualResultOpen = true;
+    _requestedPhoto = false;
+    _readySince = null;
+    setState(() => _isProcessing = true);
+    try {
+      await _stopFaceGuidanceStream();
+      if (!mounted || !_current) return;
+      final selected = approved ?? (isMatch ? widget.targetEmotion : null);
+      final page = StudentGameGuard.capture(
+        context,
+        MimicResultScreen.manual(
+          expectedEmotion: widget.targetEmotion,
+          selectedEmotion: selected,
+          isMatch: isMatch,
+        ),
+      );
+      final result = Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => page),
+      );
+      event.confirm?.call();
+      if (await result == true && mounted && _current) {
+        Navigator.pop(context, true);
+      }
+    } finally {
+      _manualResultOpen = false;
+      if (_current) {
+        setState(() => _isProcessing = false);
+        if (_errorMessage == null) await _startFaceGuidanceStream();
+      }
+    }
   }
 
   void _handleBleInput(AudyBleMessage message) {
@@ -148,6 +205,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
       _requestedPhoto = true;
       return;
     }
+    final generation = _captureGeneration;
     _requestedPhoto = false;
     SoundService.instance.playCameraShutter();
     setState(() {
@@ -157,11 +215,12 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
     _readySince = null;
     await _stopFaceGuidanceStream();
     try {
+      if (!mounted || generation != _captureGeneration || !_current) return;
       final bytes = frame ?? await _readPhoto();
       final result = await EmotionService.detectEmotion(
         bytes,
       ).timeout(const Duration(seconds: 35));
-      if (!mounted || !_current) return;
+      if (!mounted || generation != _captureGeneration || !_current) return;
       final photo = MemoryImage(bytes);
       final page = StudentGameGuard.capture(
         context,
@@ -181,30 +240,30 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
       } finally {
         await photo.evict();
       }
-      if (!mounted || !_current) return;
+      if (!mounted || generation != _captureGeneration || !_current) return;
       if (completed == true) {
         Navigator.pop(context, true);
         return;
       }
     } on CameraException catch (_) {
-      if (mounted) {
+      if (generation == _captureGeneration && _current) {
         setState(() {
           _isCameraReady = false;
           _errorMessage = _tr('emotion_camera_missing');
         });
       }
     } on FaceFrameException catch (error) {
-      if (mounted) {
+      if (generation == _captureGeneration && _current) {
         setState(
           () => _faceGuidanceResult = FaceGuidanceResult(status: error.status),
         );
       }
     } catch (_) {
-      if (mounted) {
+      if (generation == _captureGeneration && _current) {
         setState(() => _errorMessage = _tr('emotion_analysis_error'));
       }
     } finally {
-      if (_current) {
+      if (generation == _captureGeneration && _current) {
         setState(() => _isProcessing = false);
         if (_errorMessage == null) await _startFaceGuidanceStream();
       }
@@ -268,12 +327,15 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
 
   Future<void> _analyzeWebFrame() async {
     if (!_current || _isAnalyzingFrame || _isProcessing) return;
+    final generation = _captureGeneration;
     _isAnalyzingFrame = true;
     try {
       final bytes = await _readPhoto();
       final status = await EmotionService.guidance(bytes);
+      if (generation != _captureGeneration) return;
       if (_acceptGuidance(status) || _requestedPhoto) await _takePhoto(bytes);
     } catch (_) {
+      if (generation != _captureGeneration) return;
       _webFrames?.cancel();
       if (_current) {
         setState(() {
@@ -307,6 +369,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
     if (now.difference(_lastFaceAnalysis) < _faceAnalysisInterval) return;
     _lastFaceAnalysis = now;
     _isAnalyzingFrame = true;
+    final generation = _captureGeneration;
     bool capture = false;
     try {
       final result = await _faceGuidance.analyzeCameraImage(
@@ -314,6 +377,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
         camera: _selectedCamera!,
         deviceOrientation: _cameraController!.value.deviceOrientation,
       );
+      if (generation != _captureGeneration) return;
       capture = _acceptGuidance(result.status);
     } finally {
       _isAnalyzingFrame = false;
@@ -325,6 +389,7 @@ class _SelfieCaptureScreenState extends State<SelfieCaptureScreen> {
   void dispose() {
     _webFrames?.cancel();
     _bleInputSub?.cancel();
+    _mimicControls?.cancel();
     unawaited(_faceGuidance.dispose());
     unawaited(_cameraController?.dispose() ?? Future<void>.value());
     super.dispose();

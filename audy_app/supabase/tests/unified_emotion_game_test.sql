@@ -26,6 +26,18 @@ begin
       and game_type='emotion' and correct_actions=3 and total_actions=4 and emotion_rounds=outcomes)
     then raise exception 'Incorrect round totals'; end if;
   perform public.complete_emotion_play(child,started + interval '1 second',now(),null,outcomes,2);
+  outcomes := '[{"target":"Happy","answer":"Sad","outcome":"manual_match","manual_expression":"Angry","confidence":null},
+    {"target":"Scared","answer":"Scared","outcome":"manual_different","confidence":null},
+    {"target":"Happy","answer":"Happy","outcome":"uncertain","confidence":0.4}]';
+  perform public.complete_emotion_play(child,started + interval '2 seconds',now(),null,outcomes,1);
+  if not exists(select 1 from public.game_sessions where student_id=child and emotion_rounds=outcomes
+    and correct_actions=3 and total_actions=5) then raise exception 'Incorrect manual results'; end if;
+  begin
+    perform public.complete_emotion_play(child,started,now(),null,jsonb_set(outcomes,'{0,confidence}','1'),1);
+    raise exception 'Accepted fabricated confidence';
+  exception when raise_exception then
+    if sqlerrm <> 'Invalid emotion round' then raise; end if;
+  end;
   if (select current_count from public.assignments where id=task) is distinct from 1 then
     raise exception 'Free play changed an assignment'; end if;
   begin

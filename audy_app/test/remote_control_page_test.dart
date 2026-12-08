@@ -120,7 +120,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shows eight controls and confirms a sent action', (
+  testWidgets('shows eleven controls and confirms a sent action', (
     tester,
   ) async {
     final sentActions = <RemoteControlAction>[];
@@ -166,7 +166,23 @@ void main() {
     expect(find.text('Left Arm'), findsOneWidget);
     expect(find.text('Right Arm'), findsOneWidget);
     expect(find.text('Tummy'), findsOneWidget);
-    expect(find.text('Correct Mimic Emotion'), findsOneWidget);
+    expect(find.text('Correct Mimic Emotion'), findsNothing);
+    for (final action in [
+      RemoteControlAction.mimicHappy,
+      RemoteControlAction.mimicSad,
+      RemoteControlAction.mimicAngry,
+      RemoteControlAction.mimicScared,
+    ]) {
+      final button = find.text(action.expression!.toLowerCase());
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(sentActions.last, action);
+    }
+    sentActions.clear();
+    await tester.ensureVisible(find.text('Left Ear'));
+    await tester.pumpAndSettle();
     expect(find.text('Incorrect Mimic Emotion'), findsOneWidget);
 
     await tester.tap(find.text('Left Ear'));

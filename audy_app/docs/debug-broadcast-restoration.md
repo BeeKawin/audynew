@@ -1,3 +1,13 @@
+# Paired App Controls
+
+On the student device, open **Profile**, tap the AUDY mascot, and read **This device’s code**. On the controller device, open the same panel and enter the four digits exactly as shown, including any leading zero. The code is renewed while the panel is open and can be used for ten minutes afterward. An established connection continues to use its device-specific channel. Both devices need a signed-in account, the four-digit control codes migration, the updated app, an internet connection and the same Supabase project. Reopening the app after a restart gives the student device a new code.
+
+Open the Emotion Game on the student device and use **Continue** to enter the mimic step. Tapping **Happy**, **Sad**, **Angry**, or **Scared** opens a correct manual result for that expression. **Incorrect Mimic Emotion** opens a manually marked different result. The student can continue normally. The session keeps the original question and answer. A manual result has no selfie or confidence score. Install the manual mimic results migration before syncing these rounds to Supabase.
+
+**Received** confirms that the paired device opened the mimic result, updated the standalone preview, or received a robot input while a supported game was listening. A timeout means the panel did not receive confirmation. Other devices have separate codes.
+
+## Historical restoration notes
+
 The debug broadcast controls have been restored on `working`. Open **Profile**, tap the **AUDY model/mascot**, then use **App Controls** to send a command to another running app instance.
 
 **Branch and source**

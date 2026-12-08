@@ -161,6 +161,7 @@ class AudyBluetoothService {
   StreamSubscription<BluetoothConnectionState>? _connectionStateSub;
   final List<StreamSubscription<List<int>>> _incomingSubs = [];
   Future<void> _connectionOperation = Future<void>.value();
+  final _welcomeChannels = Set<BluetoothCharacteristic>.identity();
 
   final ValueNotifier<bool> connectionNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<AudyBleMessage?> lastIncomingMessage =
@@ -216,7 +217,7 @@ class AudyBluetoothService {
       );
     }
     debugPrint(
-      'AudyBluetoothService: Scanning for ${BluetoothUuids.deviceName}...',
+      'AudyBluetoothService: Scanning for ${BluetoothUuids.deviceNames.join(', ')}...',
     );
 
     await stopScan();
@@ -242,7 +243,7 @@ class AudyBluetoothService {
       await FlutterBluePlus.startScan(
         timeout: timeout,
         androidUsesFineLocation: false,
-        withNames: kIsWeb ? [BluetoothUuids.deviceName] : const [],
+        withNames: kIsWeb ? BluetoothUuids.deviceNames : const [],
         webOptionalServices: kIsWeb ? [BluetoothUuids.audyService] : const [],
       );
 
@@ -267,8 +268,8 @@ class AudyBluetoothService {
     final platformName = result.device.platformName;
     final advertisedName = result.advertisementData.advName;
 
-    return platformName == BluetoothUuids.deviceName ||
-        advertisedName == BluetoothUuids.deviceName;
+    return BluetoothUuids.deviceNames.contains(platformName) ||
+        BluetoothUuids.deviceNames.contains(advertisedName);
   }
 
   /// Stop scanning.
@@ -308,12 +309,36 @@ class AudyBluetoothService {
         throw StateError('AUDY disconnected during Bluetooth setup');
       }
 
+      final arms = _armsCharacteristic!;
+      final eyes = _emotionCharacteristic!;
+      _welcomeChannels.addAll([arms, eyes]);
       connectionNotifier.value = true;
+      unawaited(_holdWelcomePose('arms', arms, 3));
+      unawaited(_holdWelcomePose('emotion', eyes, 2));
       debugPrint('AudyBluetoothService: Connected!');
     } catch (error) {
       debugPrint('AudyBluetoothService: Connection setup failed: $error');
       await _disconnect();
       rethrow;
+    }
+  }
+
+  Future<void> _holdWelcomePose(
+    String channel,
+    BluetoothCharacteristic characteristic,
+    int value,
+  ) async {
+    // A game command or a disconnect releases this channel from the greeting.
+    if (!_welcomeChannels.contains(characteristic)) return;
+    try {
+      await _writeNumericCommand(channel, characteristic, value);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (_welcomeChannels.remove(characteristic)) {
+        await _writeNumericCommand(channel, characteristic, 0);
+      }
+    } catch (error) {
+      _welcomeChannels.remove(characteristic);
+      debugPrint('AudyBluetoothService: Welcome $channel failed: $error');
     }
   }
 
@@ -571,6 +596,7 @@ class AudyBluetoothService {
   /// 4 = pose and back to normal
   Future<void> setArms(int value) async {
     _validateOutgoingValue('arms', value, min: 0, max: 4);
+    _welcomeChannels.remove(_armsCharacteristic);
     await _writeNumericCommand('arms', _armsCharacteristic, value);
   }
 
@@ -581,6 +607,7 @@ class AudyBluetoothService {
   /// 3 = sad eyes
   Future<void> setEmotion(int value) async {
     _validateOutgoingValue('emotion', value, min: 0, max: 3);
+    _welcomeChannels.remove(_emotionCharacteristic);
     await _writeNumericCommand('emotion', _emotionCharacteristic, value);
   }
 
@@ -693,6 +720,7 @@ class AudyBluetoothService {
   }
 
   void _clearCharacteristics() {
+    _welcomeChannels.clear();
     _armsCharacteristic = null;
     _emotionCharacteristic = null;
     _ledCharacteristic = null;
