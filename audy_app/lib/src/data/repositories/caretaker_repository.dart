@@ -83,6 +83,25 @@ class CaretakerRepository {
     );
   }
 
+  Future<void> createStudentReward({
+    required String requestId,
+    required String childId,
+    required String prize,
+    required String condition,
+    required int target,
+  }) async {
+    await client.rpc(
+      'caretaker_create_student_reward',
+      params: {
+        'request_id': requestId,
+        'target_child': childId,
+        'reward_prize': prize,
+        'reward_condition': condition,
+        'reward_target': target,
+      },
+    );
+  }
+
   Future<ChildProgressSnapshot> progress(String childId) async =>
       ChildProgressSnapshot.fromJson(
         Map<String, dynamic>.from(

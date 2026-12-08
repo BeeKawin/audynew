@@ -1299,11 +1299,13 @@ class _RewardCard extends StatelessWidget {
                 color: const Color(0xFF60758F),
               ),
               SizedBox(width: adaptive.space(8)),
-              Text(
-                _getConditionLabel(context, reward.condition),
-                style: TextStyle(
-                  fontSize: adaptive.space(14),
-                  color: const Color(0xFF60758F),
+              Flexible(
+                child: Text(
+                  _getConditionLabel(context, reward.condition),
+                  style: TextStyle(
+                    fontSize: adaptive.space(14),
+                    color: const Color(0xFF60758F),
+                  ),
                 ),
               ),
             ],

@@ -1,24 +1,13 @@
-# Assignments & Rewards placeholder
+# Caretaker rewards
 
-Restored 30 October 2026 at the user's request.
+- In **Caretaker → Assignments & Rewards**, select a child in the active care
+  list, then choose **Add Rewards**. Enter a prize, activity and target count.
+- The reward appears under **Student → Rewards → My Rewards** when the Student
+  opens Rewards. The existing activity counters track progress from zero.
+- The database permits up to three active rewards per child through this
+  form. Retrying the same submission keeps a single reward.
+- Assignments remain TBD.
 
-- Caretaker Home's existing Assignments & Rewards entry opens a dedicated page
-  using the existing background, panel, button styling and account guard.
-- Assignments remain TBD. The Rewards section has an Add Rewards button that
-  opens the legacy prize/activity/target-count form.
-- That form is explicitly preview-only on this page. Its Create action stays
-  disabled and marked TBD even after valid input. Cancel closes the form.
-  Preview input is temporary; nothing is assigned to a child or persisted.
-- `AddRewardDialog.previewOnly` defaults to false, preserving existing legacy
-  callers and their `RewardDraft` results. The placeholder passes true and has
-  no reward-saving callback or repository integration.
-- Existing Caretaker guides, Student rewards, analytical content and other
-  TBD sections retain their existing behavior.
-
-Verification covers the actual Caretaker route, opening/editing/cancelling
-the placeholder, disabled creation and unchanged rewards in English and Thai
-at a narrow viewport with enlarged text. The existing legacy dialog check
-also verifies that valid input still enables its normal Create action.
-
-Complete affected files are included in `caretaker-source.md` under their
-file paths.
+Apply the `20261208055401_caretaker_create_student_reward.sql` migration
+before releasing the updated Flutter app. This feature uses the existing
+`child_rewards` table and needs no FastAPI changes.

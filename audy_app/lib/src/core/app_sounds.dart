@@ -49,8 +49,29 @@ class AppSounds {
   // to the assets directory rather than Flutter's full asset key.
   static const String relaxingMusic = 'sounds/relaxing.mp3';
 
-  /// All sounds that should be preloaded at app start
-  static const List<String> allSounds = [
+  static const Map<String, String> englishVoiceClips = {
+    bearCongrats: 'assets/sounds/EN_bear_congrats.wav',
+    bearTryAgain: 'assets/sounds/EN_bear_tryagain.wav',
+    instructionEmotionClassify: 'assets/sounds/EN_emotion_classify.wav',
+    instructionMiniPuzzlePattern:
+        'assets/sounds/EN_instruction_minipuzzle_pattern.wav',
+    instructionMiniPuzzleOddOneOut:
+        'assets/sounds/EN_minipuzzle_odd_one_out.wav',
+    instructionMiniPuzzlePuzzle:
+        'assets/sounds/EN_instruction_minipuzzle_puzzle.wav',
+    flashcardInstruction: 'assets/sounds/EN_flashcard_instruction.wav',
+    fruitCatchIntro: 'assets/sounds/EN_fruitcatch_intro.wav',
+    'assets/sounds/socialchat_intro.mp3':
+        'assets/sounds/EN_socialchat_intro.wav',
+    'assets/sounds/emotion_transition.mp3':
+        'assets/sounds/EN_emotion_transition.wav',
+    'assets/sounds/awesome.mp3': 'assets/sounds/EN_awesome.wav',
+    'assets/sounds/great.mp3': 'assets/sounds/EN_great.wav',
+    'assets/sounds/super.mp3': 'assets/sounds/EN_super.wav',
+  };
+
+  /// Native playback requires each source to be loaded before the first cue.
+  static final List<String> allSounds = [
     welcome,
     correct,
     wrong,
@@ -58,20 +79,14 @@ class AppSounds {
     cameraShutter,
     roundComplete,
     gameComplete,
-    bearCongrats,
-    bearTryAgain,
     points,
     tryAgain,
-    instructionEmotionClassify,
     instructionEmotionMimic,
-    instructionMiniPuzzlePattern,
-    instructionMiniPuzzleOddOneOut,
-    instructionMiniPuzzlePuzzle,
     instructionReadPronounce,
-    flashcardInstruction,
     flashcardTransition,
-    fruitCatchIntro,
     levelUp,
     soundtrack,
+    ...englishVoiceClips.keys,
+    ...englishVoiceClips.values,
   ];
 }

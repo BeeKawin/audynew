@@ -58,7 +58,7 @@ def run(channel):
             page.get_by_role("button", name="Sign In", exact=True).last.click()
             page.get_by_text("Caretaker Home", exact=True).wait_for(timeout=45000)
             assert "Browser storage is unavailable" not in page.locator("body").inner_text()
-            for title in ["Study Plan · TBD", "Manual (Guide) · TBD", "Customization", "Assignments & Rewards · TBD"]:
+            for title in ["Study Plan · TBD", "Manual (Guide) · TBD", "Customization", "Assignments & Rewards"]:
                 assert page.get_by_text(title, exact=True).count(), title
             page.get_by_text("Customization", exact=True).click()
             for title in ["Social Chat", "FlashCard", "MiniPuzzle", "Emotion", "Fruit Catch"]:

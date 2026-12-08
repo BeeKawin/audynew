@@ -20,11 +20,13 @@ class AddRewardDialog extends StatefulWidget {
   const AddRewardDialog({
     super.key,
     required this.adaptive,
-    this.previewOnly = false,
+    this.recipientName,
+    this.onCreate,
   });
 
   final AudyAdaptive adaptive;
-  final bool previewOnly;
+  final String? recipientName;
+  final Future<String?> Function(RewardDraft)? onCreate;
 
   @override
   State<AddRewardDialog> createState() => _AddRewardDialogState();
@@ -34,6 +36,38 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
   final _prizeController = TextEditingController();
   RewardCondition _selectedCondition = RewardCondition.emotionClassify;
   int _targetCount = 5;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _create() async {
+    final prize = _prizeController.text.trim();
+    if (_saving || prize.isEmpty) return;
+    SoundService.instance.playTap();
+    final draft = RewardDraft(
+      prize: prize,
+      condition: _selectedCondition,
+      targetCount: _targetCount,
+    );
+    final onCreate = widget.onCreate;
+    if (onCreate == null) {
+      Navigator.pop(context, draft);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final error = await onCreate(draft);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, draft);
+    } else {
+      setState(() {
+        _saving = false;
+        _error = error;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -46,6 +80,18 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
     final controller = AudyScope.of(context);
     final isSocialChat = _selectedCondition == RewardCondition.socialChat;
 
+    return PopScope(
+      canPop: !_saving,
+      child: _buildDialog(context, controller, isSocialChat),
+    );
+  }
+
+  Widget _buildDialog(
+    BuildContext context,
+    AudyController controller,
+    bool isSocialChat,
+  ) {
+    final recipient = widget.recipientName;
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
@@ -69,12 +115,12 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                   ),
                 ),
               ),
-              if (widget.previewOnly) ...[
+              if (recipient != null) ...[
                 SizedBox(height: widget.adaptive.space(16)),
                 Text(
                   controller.currentLanguage == 'th'
-                      ? 'ตัวอย่างเท่านั้น · ยังไม่บันทึกหรือมอบรางวัลให้เด็ก (TBD)'
-                      : 'Preview only · Saving and assigning rewards are TBD.',
+                      ? 'รางวัลสำหรับ $recipient'
+                      : 'Reward for $recipient',
                   style: const TextStyle(color: Color(0xFF243A5A)),
                 ),
               ],
@@ -91,6 +137,7 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
               TextField(
                 controller: _prizeController,
                 maxLength: 120,
+                enabled: !_saving,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: controller.tr('prize_hint'),
@@ -134,6 +181,7 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                           adaptive: widget.adaptive,
                           label: _conditionLabel(controller, condition),
                           onTap: () {
+                            if (_saving) return;
                             SoundService.instance.playTap();
                             setState(() => _selectedCondition = condition);
                           },
@@ -157,7 +205,7 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                 children: [
                   _CountButton(
                     icon: Icons.remove,
-                    onPressed: _targetCount > 1
+                    onPressed: !_saving && _targetCount > 1
                         ? () => setState(() => _targetCount--)
                         : null,
                     adaptive: widget.adaptive,
@@ -184,22 +232,36 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                   SizedBox(width: widget.adaptive.space(16)),
                   _CountButton(
                     icon: Icons.add,
-                    onPressed: _targetCount < 20
+                    onPressed: !_saving && _targetCount < 20
                         ? () => setState(() => _targetCount++)
                         : null,
                     adaptive: widget.adaptive,
                   ),
                 ],
               ),
+              if (_error case final error?) ...[
+                SizedBox(height: widget.adaptive.space(12)),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
               SizedBox(height: widget.adaptive.space(24)),
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () {
-                        SoundService.instance.playTap();
-                        Navigator.pop(context);
-                      },
+                      onPressed: _saving
+                          ? null
+                          : () {
+                              SoundService.instance.playTap();
+                              Navigator.pop(context);
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFE2E5EA),
                         foregroundColor: const Color(0xFF60758F),
@@ -217,21 +279,9 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                   SizedBox(width: widget.adaptive.space(12)),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed:
-                          widget.previewOnly ||
-                              _prizeController.text.trim().isEmpty
+                      onPressed: _saving || _prizeController.text.trim().isEmpty
                           ? null
-                          : () {
-                              SoundService.instance.playTap();
-                              Navigator.pop(
-                                context,
-                                RewardDraft(
-                                  prize: _prizeController.text.trim(),
-                                  condition: _selectedCondition,
-                                  targetCount: _targetCount,
-                                ),
-                              );
-                            },
+                          : _create,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFF8C7DF),
                         foregroundColor: const Color(0xFF243A5A),
@@ -244,11 +294,7 @@ class _AddRewardDialogState extends State<AddRewardDialog> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),
-                      child: Text(
-                        widget.previewOnly
-                            ? '${controller.tr('create')} · TBD'
-                            : controller.tr('create'),
-                      ),
+                      child: Text(controller.tr(_saving ? 'saving' : 'create')),
                     ),
                   ),
                 ],

@@ -1,11 +1,12 @@
 import 'package:audy_app/src/data/models/break_settings.dart';
 import 'package:audy_app/src/data/models/game_configuration.dart';
 import 'package:audy_app/src/core/audy_ui.dart';
-import 'package:audy_app/src/core/app_routes.dart';
 import 'package:audy_app/src/data/database/database.dart' show AppDatabase;
 import 'package:audy_app/src/data/datasources/local_data_source.dart';
 import 'package:audy_app/src/data/repositories/storage_repository.dart';
-import 'package:audy_app/src/features/caretaker/caretaker_routes.dart';
+import 'package:audy_app/src/data/models/parent_portal_model.dart';
+import 'package:audy_app/src/data/repositories/caretaker_repository.dart';
+import 'package:audy_app/src/features/caretaker/assignments_rewards_page.dart';
 import 'package:audy_app/src/features/caretaker/customization/game_preview.dart';
 import 'package:audy_app/src/data/repositories/break_settings_repository.dart';
 import 'package:audy_app/src/features/assignments_page.dart';
@@ -73,6 +74,92 @@ class _AssignmentService extends AuthService {
         },
       ];
 }
+
+class _RewardRepository extends CaretakerRepository {
+  _RewardRepository() : super(Supabase.instance.client);
+  final children = [
+    _rewardProfile('first', 'Ari', 'child'),
+    _rewardProfile('second', 'Mali', 'child'),
+  ];
+  final rewards = <String, ChildRewardData>{};
+  final requests = <String>[];
+  bool loseFirstResponse = true;
+
+  @override
+  Future<CaretakerRoster> load() async => CaretakerRoster(
+    [
+      ...children.map((child) => CaretakerChild(child, true)),
+      CaretakerChild(_rewardProfile('outside', 'Outside', 'child'), false),
+    ],
+    2,
+    1,
+  );
+
+  @override
+  Future<void> createStudentReward({
+    required String requestId,
+    required String childId,
+    required String prize,
+    required String condition,
+    required int target,
+  }) async {
+    requests.add(requestId);
+    rewards.putIfAbsent(
+      requestId,
+      () => ChildRewardData(
+        id: requestId,
+        childId: childId,
+        createdBy: 'caretaker',
+        prize: prize,
+        conditionType: condition,
+        targetCount: target,
+        currentProgress: 0,
+        isCompleted: false,
+        isClaimed: false,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    if (loseFirstResponse) {
+      loseFirstResponse = false;
+      throw StateError('The connection closed before the response.');
+    }
+  }
+}
+
+class _StudentRewardService extends AuthService {
+  _StudentRewardService(this.rewards);
+  final Map<String, ChildRewardData> rewards;
+
+  @override
+  Future<List<ChildRewardData>> fetchChildRewards(String childId) async =>
+      rewards.values.where((reward) => reward.childId == childId).toList();
+
+  @override
+  Future<void> updateChildRewardProgress({
+    required String rewardId,
+    required int currentProgress,
+    required bool isCompleted,
+  }) async {
+    rewards[rewardId] = rewards[rewardId]!.copyWith(
+      currentProgress: currentProgress,
+      isCompleted: isCompleted,
+    );
+  }
+
+  @override
+  Future<void> claimChildReward(String rewardId) async {
+    rewards[rewardId] = rewards[rewardId]!.copyWith(isClaimed: true);
+  }
+}
+
+UserProfile _rewardProfile(String id, String name, String role) => UserProfile(
+  id: id,
+  name: name,
+  age: 8,
+  createdAt: DateTime(2026),
+  role: role,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -338,26 +425,20 @@ void main() {
 
   for (final language in ['en', 'th']) {
     testWidgets(
-      'Caretaker reward placeholder cannot create rewards in $language',
+      'Caretaker reward reaches the selected Student and can be claimed in $language',
       (tester) async {
         final controller = await mount(tester, const SizedBox.shrink());
+        final repository = _RewardRepository();
         await controller.setUser(
-          UserProfile(
-            id: 'caretaker-preview',
-            name: 'Caretaker',
-            age: 0,
-            createdAt: DateTime(2026),
-            role: 'caretaker',
-          ),
+          _rewardProfile('caretaker', 'Caretaker', 'caretaker'),
         );
         controller.setLanguage(language);
         tester.view.physicalSize = const Size(390, 844);
-        final rewardsBefore = List.of(controller.userRewards);
         await tester.pumpWidget(
           AudyScope(
             controller: controller,
             child: MaterialApp(
-              home: const CaretakerRoute(AppRoutes.caretakerAssignments),
+              home: CaretakerAssignmentsRewardsPage(repository: repository),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(
                   context,
@@ -368,31 +449,87 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'Caretaker page');
         final add = find.widgetWithText(
           ElevatedButton,
           controller.tr('add_rewards'),
         );
+        final selector = find.byType(PopupMenuButton<String>);
+        await tester.ensureVisible(selector);
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        expect(find.text('Outside'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'Child picker');
+        await tester.tap(find.text('Mali').last);
+        await tester.pumpAndSettle();
         await tester.ensureVisible(add);
         await tester.tap(add);
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), 'A park visit');
-        await tester.pump();
         final create = find.widgetWithText(
           ElevatedButton,
-          '${controller.tr('create')} · TBD',
+          controller.tr('create'),
         );
         await tester.ensureVisible(create);
         expect(tester.widget<ElevatedButton>(create).onPressed, isNull);
-        final cancel = find.widgetWithText(
-          ElevatedButton,
-          controller.tr('cancel'),
-        );
-        await tester.ensureVisible(cancel);
-        await tester.tap(cancel);
+        expect(tester.takeException(), isNull, reason: 'Reward form');
+        expect(find.textContaining('Mali'), findsWidgets);
+        await tester.enterText(find.byType(TextField), 'A park visit');
+        await tester.pumpAndSettle();
+        final puzzle = find.text(controller.tr('mini_puzzle'));
+        await tester.ensureVisible(puzzle);
+        await tester.tap(puzzle);
+        final decrease = find.byIcon(Icons.remove);
+        await tester.ensureVisible(decrease);
+        for (var step = 0; step < 4; step++) {
+          await tester.tap(decrease);
+          await tester.pump();
+        }
+        await tester.ensureVisible(create);
+        await tester.tap(create);
+        await tester.pumpAndSettle();
+        expect(find.byType(AddRewardDialog), findsOneWidget);
+        expect(find.text('A park visit'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Save error');
+        await tester.ensureVisible(create);
+        await tester.tap(create);
         await tester.pumpAndSettle();
         expect(find.byType(AddRewardDialog), findsNothing);
-        expect(controller.userRewards, rewardsBefore);
-        expect(find.byType(CaretakerRoute), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Save confirmation');
+        expect(repository.requests, hasLength(2));
+        expect(repository.requests.toSet(), hasLength(1));
+        expect(repository.rewards.values.single.childId, 'second');
+        expect(controller.userRewards, isEmpty);
+
+        final student = AudyController(
+          authService: _StudentRewardService(repository.rewards),
+          breakSettingsRepository: _BreakRepository(),
+        );
+        addTearDown(student.dispose);
+        await student.setUser(repository.children.first);
+        expect(student.activeRewards, isEmpty);
+        await student.setUser(repository.children.last);
+        student.setLanguage(language);
+        tester.view.physicalSize = const Size(1000, 2000);
+        await tester.pumpWidget(
+          AudyScope(
+            controller: student,
+            child: const MaterialApp(home: RewardsPage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(student.tr('my_rewards')).first);
+        await tester.pumpAndSettle();
+        expect(find.text('A park visit'), findsOneWidget);
+        final reward = student.activeRewards.single;
+        expect(reward.condition, RewardCondition.miniPuzzle);
+        expect(reward.targetCount, 1);
+        await student.trackPuzzleCompleted();
+        await tester.pumpAndSettle();
+        final claim = find.widgetWithText(ElevatedButton, student.tr('claim'));
+        await tester.ensureVisible(claim);
+        await tester.tap(claim);
+        await tester.pumpAndSettle();
+        expect(repository.rewards.values.single.isClaimed, isTrue);
         expect(tester.takeException(), isNull);
       },
     );

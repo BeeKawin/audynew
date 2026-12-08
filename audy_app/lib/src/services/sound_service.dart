@@ -18,6 +18,7 @@ class SoundService {
   // Device settings must remain usable when the native audio engine is unavailable.
   SoLoud get _soloud => SoLoud.instance;
   bool _enabled = true;
+  String _language = 'en';
   bool _initialized = false;
   late final AudioPlayer _webEffects = AudioPlayer();
   late final AudioPlayer _webMusic = AudioPlayer();
@@ -102,9 +103,17 @@ class SoundService {
     );
   }
 
-  /// Play a sound by its path
+  void setLanguage(String language) => _language = language;
+
+  String resolveAssetPath(String soundPath) {
+    if (_language != 'en') return soundPath;
+    return AppSounds.englishVoiceClips[soundPath] ?? soundPath;
+  }
+
+  /// Play a sound by its path in the currently selected language.
   /// Returns true if played successfully, false otherwise
-  bool play(String soundPath) {
+  bool play(String path) {
+    final soundPath = resolveAssetPath(path);
     if (kIsWeb) {
       if (!_enabled || !_initialized) return false;
       unawaited(

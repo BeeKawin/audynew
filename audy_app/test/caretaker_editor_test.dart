@@ -230,7 +230,7 @@ void main() {
       'Study Plan · TBD',
       'Manual (Guide) · TBD',
       'Customization',
-      'Assignments & Rewards · TBD',
+      'Assignments & Rewards',
     ]);
     expect(find.byType(BottomNavigationBar), findsOneWidget);
     expect(find.text('Children'), findsNothing);

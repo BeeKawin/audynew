@@ -43,7 +43,7 @@ class ChildProfileSelector extends StatelessWidget {
               ),
             ),
             SizedBox(width: 12),
-            Text('Loading child profiles…'),
+            Expanded(child: Text('Loading child profiles…')),
           ],
         ),
       );

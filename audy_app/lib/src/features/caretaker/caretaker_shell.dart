@@ -188,13 +188,13 @@ class _CaretakerShellState extends State<CaretakerShell> {
               color: const Color(0xFFC9E8C1),
               onTap: () => _open(CustomizationPage(controller: c)),
             ),
-            _homeCard(
-              adaptive,
-              'Assignments & Rewards',
-              'งานและรางวัล',
-              Icons.card_giftcard_rounded,
-              const Color(0xFFE7D8FA),
-              AppRoutes.caretakerAssignments,
+            AudyActionCard(
+              adaptive: adaptive,
+              title: ct(context, 'Assignments & Rewards', 'งานและรางวัล'),
+              icon: Icons.card_giftcard_rounded,
+              color: const Color(0xFFE7D8FA),
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.caretakerAssignments),
             ),
           ],
         ),

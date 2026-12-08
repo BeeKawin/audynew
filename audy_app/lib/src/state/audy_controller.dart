@@ -223,7 +223,7 @@ class AudyController extends ChangeNotifier {
 
     try {
       appSettings = await AppSettings.load();
-      currentLanguage = appSettings.language;
+      _applyLanguage(appSettings.language);
       SoundService.instance.setEnabled(appSettings.soundEffects);
     } catch (_) {
       // Keep the original defaults if device storage is unavailable.
@@ -505,6 +505,7 @@ class AudyController extends ChangeNotifier {
   }
 
   void _applyLanguage(String language) {
+    SoundService.instance.setLanguage(language);
     if (currentLanguage == language) return;
     currentLanguage = language;
     _chatLanguageRevision++;
