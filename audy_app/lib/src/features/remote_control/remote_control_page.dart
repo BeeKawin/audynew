@@ -13,11 +13,13 @@ class RemoteControlPage extends StatefulWidget {
   const RemoteControlPage({
     super.key,
     this.sendControl,
+    this.greetThree,
     this.playTap,
     this.translate,
   });
 
   final Future<void> Function(RemoteControlAction action)? sendControl;
+  final Future<List<String>> Function(List<String> targets)? greetThree;
   final VoidCallback? playTap;
   final String Function(String key, Map<String, String>? params)? translate;
 
@@ -30,6 +32,8 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
   RemoteControlAction? _lastSentAction;
   bool _sendFailed = false;
   String _target = '';
+  final _greetingCodes = List.filled(3, '');
+  List<String>? _unconfirmed;
   String? _deviceCode = '…';
   Timer? _refresh;
 
@@ -104,6 +108,7 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
 
   String _labelFor(BuildContext context, RemoteControlAction action) {
     return _tr(context, switch (action) {
+      RemoteControlAction.greeting => 'control_greet_three',
       RemoteControlAction.leftEar => 'control_left_ear',
       RemoteControlAction.rightEar => 'control_right_ear',
       RemoteControlAction.nose => 'control_nose',
@@ -114,6 +119,90 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
       RemoteControlAction.incorrectMimic => 'control_incorrect_mimic',
       _ => action.expression!.toLowerCase(),
     });
+  }
+
+  Future<void> _greetThree() async {
+    if (_sendingAction != null || !_validGreetingCodes) return;
+    final codes = List<String>.of(_greetingCodes);
+    (widget.playTap ?? SoundService.instance.playTap)();
+    setState(() {
+      _sendingAction = RemoteControlAction.greeting;
+      _unconfirmed = null;
+    });
+    try {
+      final send =
+          widget.greetThree ?? RealtimeControlService.instance.greetThree;
+      final missing = await send(codes);
+      if (mounted) setState(() => _unconfirmed = missing);
+    } catch (_) {
+      if (mounted) setState(() => _unconfirmed = codes);
+    } finally {
+      if (mounted) setState(() => _sendingAction = null);
+    }
+  }
+
+  bool get _validGreetingCodes =>
+      _greetingCodes.every(RealtimeControlService.validCode) &&
+      _greetingCodes.toSet().length == 3 &&
+      !_greetingCodes.contains(_deviceCode);
+
+  Widget _buildGroupGreeting(BuildContext context) {
+    final missing = _unconfirmed;
+    final sending = _sendingAction == RemoteControlAction.greeting;
+    return ExpansionTile(
+      title: Text(_tr(context, 'control_greeting_section')),
+      leading: const Icon(Icons.waving_hand_outlined),
+      childrenPadding: const EdgeInsets.all(12),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(_tr(context, 'control_greeting_instruction')),
+        for (var i = 0; i < _greetingCodes.length; i++)
+          TextFormField(
+            initialValue: _greetingCodes[i],
+            enabled: !sending,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            decoration: InputDecoration(
+              labelText: _tr(
+                context,
+                'control_bear_code',
+                params: {'bear': '${i + 1}'},
+              ),
+            ),
+            onChanged: (value) => setState(() {
+              _greetingCodes[i] = value;
+              _unconfirmed = null;
+            }),
+          ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: _validGreetingCodes && _sendingAction == null
+              ? _greetThree
+              : null,
+          icon: const Icon(Icons.waving_hand_outlined),
+          label: Text(
+            _tr(context, sending ? 'control_sending' : 'control_greet_three'),
+          ),
+        ),
+        if (missing != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              missing.isEmpty
+                  ? _tr(context, 'control_greeting_confirmed')
+                  : _tr(
+                      context,
+                      'control_greeting_missing',
+                      params: {'codes': missing.join(', ')},
+                    ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -262,6 +351,8 @@ class _RemoteControlPageState extends State<RemoteControlPage> {
                 isSending: _sendingAction != null,
               ),
             ),
+            const SizedBox(height: 16),
+            _buildGroupGreeting(context),
           ],
         );
       },

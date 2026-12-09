@@ -54,12 +54,18 @@ void main() {
       await service.setLed(0);
       final welcome = (bear['poseWrites'] as JSString).toDart;
       expect(welcome, endsWith('arms:0,emotion:0,arms:3,emotion:2'));
+      expect(await service.playGreeting(), isFalse);
       await Future<void>.delayed(const Duration(seconds: 1));
       expect((bear['poseWrites'] as JSString).toDart, welcome);
       await Future<void>.delayed(const Duration(milliseconds: 1200));
       expect(
         (bear['poseWrites'] as JSString).toDart,
         '$welcome,arms:0,emotion:0',
+      );
+      expect(await service.playGreeting(), isTrue);
+      expect(
+        (bear['poseWrites'] as JSString).toDart,
+        endsWith('arms:3,emotion:2'),
       );
       await service.setArms(3);
       expect((bear['lastWrite'] as JSString).toDart, 'arms:3');
@@ -146,7 +152,7 @@ void _installFakeBear() {
     (() => {
       const device = new EventTarget();
       device.id = 'test-audy';
-      device.name = '${BluetoothUuids.deviceName}';
+      device.name = '${BluetoothUuids.deviceNames.first}';
       const service = { uuid: '${BluetoothUuids.audyService.str128}', device };
       const started = new Set();
       const chars = new Map();

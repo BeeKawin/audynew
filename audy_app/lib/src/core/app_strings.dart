@@ -327,6 +327,15 @@ class AppStrings {
     'virtual_force_right': {'en': 'Squeeze R', 'th': 'บีบขวา'},
     'open_app_controls': {'en': 'Open app controls', 'th': 'เปิดหน้าควบคุมแอป'},
     'control_page_title': {'en': 'App Controls', 'th': 'ปุ่มควบคุมแอป'},
+    'control_greeting_section': {'en': 'Three-bear greeting', 'th': 'ทักทายพร้อมกัน 3 ตัว'},
+    'control_greeting_instruction': {
+      'en': 'Connect each bear to a different device. Enter the four-digit code from App Controls on each device.',
+      'th': 'เชื่อมต่อหมีแต่ละตัวกับอุปกรณ์คนละเครื่อง แล้วใส่รหัส 4 หลักจากหน้าควบคุมแอปของแต่ละเครื่อง',
+    },
+    'control_bear_code': {'en': 'Bear {bear} device code', 'th': 'รหัสเครื่องของหมีตัวที่ {bear}'},
+    'control_greet_three': {'en': 'Greet all three', 'th': 'ให้หมีทั้ง 3 ตัวทักทาย'},
+    'control_greeting_confirmed': {'en': 'All three bears started their greeting.', 'th': 'หมีทั้ง 3 ตัวเริ่มทักทายแล้ว'},
+    'control_greeting_missing': {'en': 'No confirmation from {codes}. Check the device and bear connection.', 'th': 'ยังไม่ได้รับการยืนยันจาก {codes} โปรดตรวจสอบอุปกรณ์และการเชื่อมต่อกับหมี'},
     'control_page_instruction': {
       'en':
           'Open App Controls on the student device. Enter its code here, then open the game on that device.',

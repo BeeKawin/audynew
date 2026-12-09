@@ -161,7 +161,7 @@ class AudyBluetoothService {
   StreamSubscription<BluetoothConnectionState>? _connectionStateSub;
   final List<StreamSubscription<List<int>>> _incomingSubs = [];
   Future<void> _connectionOperation = Future<void>.value();
-  final _welcomeChannels = Set<BluetoothCharacteristic>.identity();
+  final _welcomeChannels = Map<BluetoothCharacteristic, Object>.identity();
 
   final ValueNotifier<bool> connectionNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<AudyBleMessage?> lastIncomingMessage =
@@ -309,12 +309,8 @@ class AudyBluetoothService {
         throw StateError('AUDY disconnected during Bluetooth setup');
       }
 
-      final arms = _armsCharacteristic!;
-      final eyes = _emotionCharacteristic!;
-      _welcomeChannels.addAll([arms, eyes]);
       connectionNotifier.value = true;
-      unawaited(_holdWelcomePose('arms', arms, 3));
-      unawaited(_holdWelcomePose('emotion', eyes, 2));
+      unawaited(playGreeting());
       debugPrint('AudyBluetoothService: Connected!');
     } catch (error) {
       debugPrint('AudyBluetoothService: Connection setup failed: $error');
@@ -323,22 +319,58 @@ class AudyBluetoothService {
     }
   }
 
-  Future<void> _holdWelcomePose(
+  /// Returns true once the connected bear accepts both greeting commands.
+  Future<bool> playGreeting() async {
+    final arms = _armsCharacteristic;
+    final eyes = _emotionCharacteristic;
+    if (!isConnected ||
+        arms == null ||
+        eyes == null ||
+        _welcomeChannels.isNotEmpty) {
+      return false;
+    }
+    final pose = Object();
+    _welcomeChannels[arms] = pose;
+    _welcomeChannels[eyes] = pose;
+    final started = await Future.wait([
+      _startWelcomePose('arms', arms, 3, pose),
+      _startWelcomePose('emotion', eyes, 2, pose),
+    ]);
+    return started.every((accepted) => accepted) && isConnected;
+  }
+
+  Future<bool> _startWelcomePose(
     String channel,
     BluetoothCharacteristic characteristic,
     int value,
+    Object pose,
   ) async {
-    // A game command or a disconnect releases this channel from the greeting.
-    if (!_welcomeChannels.contains(characteristic)) return;
     try {
       await _writeNumericCommand(channel, characteristic, value);
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (_welcomeChannels.remove(characteristic)) {
-        await _writeNumericCommand(channel, characteristic, 0);
-      }
+      unawaited(_resetWelcomePose(channel, characteristic, pose));
+      return _welcomeChannels[characteristic] == pose;
     } catch (error) {
-      _welcomeChannels.remove(characteristic);
+      if (_welcomeChannels[characteristic] == pose) {
+        _welcomeChannels.remove(characteristic);
+      }
       debugPrint('AudyBluetoothService: Welcome $channel failed: $error');
+      return false;
+    }
+  }
+
+  Future<void> _resetWelcomePose(
+    String channel,
+    BluetoothCharacteristic characteristic,
+    Object pose,
+  ) async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    // A game command, a disconnect or a newer greeting can take over this channel.
+    if (_welcomeChannels[characteristic] != pose) return;
+    _welcomeChannels.remove(characteristic);
+    try {
+      await _writeNumericCommand(channel, characteristic, 0);
+    } catch (error) {
+      debugPrint('AudyBluetoothService: Welcome reset failed: $error');
     }
   }
 

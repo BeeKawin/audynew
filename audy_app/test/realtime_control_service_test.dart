@@ -143,12 +143,21 @@ void main() {
         await request.response.close();
       });
       final clients = List.generate(
-        3,
+        4,
         (_) => SupabaseClient('http://127.0.0.1:${server.port}', 'test-key'),
       );
-      final services = clients
-          .map((c) => RealtimeControlService(client: c))
-          .toList();
+      final greetings = List.filled(4, 0);
+      var offlineBear = -1;
+      final services = [
+        for (final (index, client) in clients.indexed)
+          RealtimeControlService(
+            client: client,
+            onGreeting: () async {
+              greetings[index]++;
+              return index != offlineBear;
+            },
+          ),
+      ];
       addTearDown(() async {
         for (final service in services) {
           await service.dispose();
@@ -164,7 +173,9 @@ void main() {
       final target = await services[1].deviceCode();
       expect(target, '0042');
       expect(await services[1].deviceCode(), target);
-      expect(await services[2].deviceCode(), isNot(target));
+      final secondCode = await services[2].deviceCode();
+      final thirdCode = await services[3].deviceCode();
+      expect(secondCode, isNot(target));
       final handled = <RemoteControlAction>[];
       final others = <RealtimeControlEvent>[];
       services[1].events.listen((event) {
@@ -183,6 +194,19 @@ void main() {
         await services.first.send(action, target: target);
         expect(handled.last, action);
       }
+      expect(handled, hasLength(5));
+      expect(others, isEmpty);
+      final codes = [target, secondCode, thirdCode];
+      expect(await services.first.greetThree(codes), isEmpty);
+      expect(greetings, [0, 1, 1, 1]);
+      await expectLater(
+        services.first.greetThree([target, target, thirdCode]),
+        throwsFormatException,
+      );
+      await expectLater(services[1].greetThree(codes), throwsFormatException);
+      offlineBear = 2;
+      expect(await services.first.greetThree(codes), [secondCode]);
+      expect(greetings, [0, 2, 2, 2]);
       expect(handled, hasLength(5));
       expect(others, isEmpty);
       await expectLater(

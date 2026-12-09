@@ -7,6 +7,52 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'one tap sends to three distinct codes and identifies a missing confirmation',
+    (tester) async {
+      List<String>? targets;
+      final pending = Completer<List<String>>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteControlPage(
+            playTap: () {},
+            sendControl: (_) async {},
+            translate: (key, params) =>
+                AppStrings.format(AppStrings.get(key, 'en'), params ?? {}),
+            greetThree: (codes) {
+              targets = codes;
+              return pending.future;
+            },
+          ),
+        ),
+      );
+      final heading = find.text('Three-bear greeting');
+      await tester.ensureVisible(heading);
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      for (final (index, code) in ['0012', '0012', '3456'].indexed) {
+        await tester.ensureVisible(fields.at(index));
+        await tester.enterText(fields.at(index), code);
+      }
+      await tester.pump();
+      final greet = find.widgetWithText(FilledButton, 'Greet all three');
+      expect(tester.widget<FilledButton>(greet).onPressed, isNull);
+      await tester.enterText(fields.at(1), '2345');
+      await tester.pump();
+      await tester.ensureVisible(greet);
+      await tester.tap(greet);
+      await tester.pump();
+      expect(targets, ['0012', '2345', '3456']);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      pending.complete(['2345']);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No confirmation from 2345'), findsOneWidget);
+    },
+  );
   for (final language in ['en', 'th']) {
     testWidgets('fits a narrow phone with large $language text', (
       tester,
